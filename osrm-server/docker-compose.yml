@@ -1,0 +1,17 @@
+services:
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:latest
+    container_name: smart-routing-osrm
+    restart: unless-stopped
+    ports:
+      - "5001:5000"
+    volumes:
+      # Change E:/osrm to the folder containing map.osrm and all map.osrm.* files
+      - E:/osrm:/data:ro
+    command: >
+      osrm-routed
+      --algorithm mld
+      --max-table-size 200
+      --max-viaroute-size 200
+      --threads 4
+      /data/map.osrm

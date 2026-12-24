@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-ssr/
+*.local
+.DS_Store
+
+# CRITICAL: Never commit large OSRM/OSM files (GitHub rejects files > 100 MB)
+*.osrm
+*.osrm.*
+*.pbf
+*.7z
+*.zip
+osrm-data/
