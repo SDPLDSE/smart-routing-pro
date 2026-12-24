@@ -3,7 +3,8 @@ import { BranchDepot, ChannelGroup, MapStyleKey, OsrmSettings } from './types';
 export const DEFAULT_VEHICLE_COUNT = 20;
 export const DEFAULT_BILLS_PER_VEHICLE = 35;
 export const DEFAULT_FLAG_THRESHOLD = 50000;
-export const DEFAULT_LOCAL_OSRM_URL = 'http://127.0.0.1:5001';
+export const DEFAULT_LOCAL_OSRM_URL =
+  'https://ideal-palm-tree-7pwx5vx5wq92x9vw-5001.app.github.dev';
 export const DEFAULT_NEON_CONNECTION_STRING =
   'postgresql://neondb_owner:npg_HNMyGQTFB7u4@ep-gentle-frost-azcrc8qp-pooler.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require';
 
@@ -270,7 +271,7 @@ export const PRELOADED_BRANCHES: BranchDepot[] = [
 ];
 
 export const STORAGE_KEYS = {
-  osrmSettings: 'srp_osrm_settings_v2',
+  osrmSettings: 'srp_osrm_settings_v3',
   branches: 'srp_saved_branches_v2',
   activeBranchId: 'srp_active_branch_id_v2',
   flagThreshold: 'srp_flag_threshold_v2',
