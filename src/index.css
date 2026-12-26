@@ -726,6 +726,8 @@ select {
   width: 24px;
   height: 24px;
   pointer-events: none;
+  animation: floatFlag 1.8s ease-in-out infinite;
+  transform-origin: bottom left;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.45));
 }
 

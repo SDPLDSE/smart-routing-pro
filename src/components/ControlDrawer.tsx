@@ -383,8 +383,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
 
         {/* 6. Deleted Stores Recovery */}
         {deletedStores.length > 0 && (
-          <div className="section-card" style={{ borderColor: 'rgba(244, 63, 94, 0.4)' }}>
-            <div className="section-label" style={{ color: '#fda4af' }}>
+          <div className="section-card" style={{ borderColor: 'rgba(244, 63, 94, 0.45)' }}>
+            <div className="section-label" style={{ color: 'var(--rose)' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                 <Trash2 size={12} /> Deleted Stores ({deletedStores.length})
               </span>
@@ -400,7 +400,9 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
                     gap: 6,
                     padding: '5px 7px',
                     borderRadius: 7,
-                    background: 'rgba(15, 23, 42, 0.8)',
+                    background: 'var(--bg-panel-solid)',
+                    border: '1px solid var(--border)',
+                    color: 'var(--text-main)',
                     fontSize: 10.5,
                   }}
                 >
@@ -415,7 +417,7 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
                     >
                       {entry.store.customerName}
                     </div>
-                    <div style={{ fontSize: 9.5, color: '#94a3b8' }}>
+                    <div style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
                       {vehicleNames[entry.originalVehicleIdx] ?? `V${entry.originalVehicleIdx + 1}`} · ₹
                       {formatCurrencyINR(entry.store.netAmount)}
                     </div>
@@ -437,10 +439,10 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
           <div
             style={{
               fontSize: 10.5,
-              color: '#94a3b8',
+              color: 'var(--text-muted)',
               padding: '6px 8px',
               borderRadius: 8,
-              background: 'rgba(15, 23, 42, 0.6)',
+              background: 'var(--bg-card)',
               border: '1px solid var(--border)',
               lineHeight: 1.4,
             }}
