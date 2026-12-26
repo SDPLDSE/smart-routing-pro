@@ -52,7 +52,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                   className="btn"
                   style={{
                     justifyContent: 'space-between',
-                    background: 'rgba(15, 23, 42, 0.9)',
+                    background: 'var(--bg-card)',
                     border: `1.5px solid ${color}`,
                     color: 'var(--text-main)',
                     padding: '10px 12px',
@@ -71,7 +71,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                     />
                     <strong>{vName}</strong>
                   </span>
-                  <span className="mono" style={{ fontSize: 11, color: '#94a3b8' }}>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                     {c.length} bills
                   </span>
                 </button>
