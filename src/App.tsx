@@ -994,7 +994,12 @@ function PlannerApp() {
     let url = '';
     try {
       const shortId = await saveDriverRouteToNeon(payload);
-      const base = `${window.location.origin}${window.location.pathname}`.replace(/\/+$/, '');
+      const isLocal =
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname === 'localhost';
+      const base = isLocal
+        ? 'https://sdpldse.github.io/smart-routing-pro'
+        : `${window.location.origin}${window.location.pathname}`.replace(/\/+$/, '');
       url = `${base}/#/driver?id=${shortId}`;
     } catch {
       url = await encodeDriverUrl(payload);
