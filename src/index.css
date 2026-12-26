@@ -1171,6 +1171,77 @@ select {
   pointer-events: none;
 }
 
+.login-hero-wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.login-hero-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: srpHeroFloat 4s ease-in-out infinite;
+}
+
+.login-hero-text {
+  font-size: clamp(26px, 4.5vw, 40px);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-align: center;
+  line-height: 1.1;
+  background: linear-gradient(
+    90deg,
+    #ffffff 0%,
+    #e0e7ff 25%,
+    #7dd3fc 50%,
+    #f0abfc 75%,
+    #ffffff 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 6px 18px rgba(30, 15, 80, 0.55));
+  animation: srpTitleShimmer 4.5s linear infinite;
+}
+
+.login-hero-underline {
+  width: 120px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #ffffff, #a5b4fc, #ffffff, transparent);
+  background-size: 200% auto;
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.7);
+  animation: srpTitleShimmer 3s linear infinite;
+}
+
+@keyframes srpTitleShimmer {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: 220% center;
+  }
+}
+
+@keyframes srpHeroFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
 .login-glass-card {
   position: relative;
   z-index: 1;

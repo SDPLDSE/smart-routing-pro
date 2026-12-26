@@ -131,7 +131,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         />
       </svg>
 
-      <div className="login-glass-card">
+      <div className="login-hero-wrap">
+        <div className="login-hero-heading">
+          <span className="login-hero-text">SMART ROUTING PRO</span>
+          <div className="login-hero-underline" />
+        </div>
+
+        <div className="login-glass-card">
         <h1 className="login-glass-title">Login</h1>
 
         <form onSubmit={handleSubmit} className="login-glass-form">
@@ -181,6 +187,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             Login
           </button>
         </form>
+        </div>
       </div>
     </div>
   );
