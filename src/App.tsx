@@ -282,8 +282,11 @@ function PlannerApp() {
     clusters.flat().forEach((s) => {
       map[s.customerCode] = (map[s.customerCode] ?? 0) + s.netAmount;
     });
+    deletedStores.forEach((d) => {
+      map[d.store.customerCode] = (map[d.store.customerCode] ?? 0) + d.store.netAmount;
+    });
     return map;
-  }, [clusters]);
+  }, [clusters, deletedStores]);
 
   // ── Route Geometry Computation Helper (Local OSRM / Offline fallback) ──
   const refreshVehicles = useCallback(
