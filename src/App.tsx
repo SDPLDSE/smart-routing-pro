@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, SlidersHorizontal } from 'lucide-react';
+import { BarChart3, CheckSquare, SlidersHorizontal, Trash2, Truck, X } from 'lucide-react';
 import { ControlDrawer } from './components/ControlDrawer';
 import { DriverView } from './components/DriverView';
 import { LeapPreviewModal } from './components/LeapPreviewModal';
@@ -196,6 +196,7 @@ function PlannerApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isDrawingLasso, setIsDrawingLasso] = useState(false);
   const [isPickingDepot, setIsPickingDepot] = useState(false);
+  const [selectedStoreUids, setSelectedStoreUids] = useState<string[]>([]);
   const [loadingMsg, setLoadingMsg] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
   const [toast, setToast] = useState('');
@@ -896,6 +897,71 @@ function PlannerApp() {
     showToast('Recalculated all round-trips (Normal Planning).');
   };
 
+  // ── Ctrl+Click Multi-Store Selection Handlers ──
+  const handleToggleSelectStore = useCallback((uid: string) => {
+    setSelectedStoreUids((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  }, []);
+
+  const getSelectedItems = useCallback(() => {
+    const uidSet = new Set(selectedStoreUids);
+    const items: Array<{ vIdx: number; store: StoreRecord }> = [];
+    clusters.forEach((c, vIdx) => {
+      c.forEach((st) => {
+        if (uidSet.has(st.uid)) items.push({ vIdx, store: st });
+      });
+    });
+    return items;
+  }, [selectedStoreUids, clusters]);
+
+  const handleMoveSelectedStores = () => {
+    const items = getSelectedItems();
+    if (items.length === 0) return;
+    setTransferState({
+      open: true,
+      items,
+      excludeVIdx: null,
+      label: `Moving ${items.length} Ctrl-selected store(s). Choose target vehicle:`,
+    });
+    setSelectedStoreUids([]);
+  };
+
+  const handleDeleteSelectedStores = async () => {
+    const items = getSelectedItems();
+    if (items.length === 0 || !activeDepot) return;
+    const uidSet = new Set(selectedStoreUids);
+    const removedEntries: DeletedStoreEntry[] = [];
+    const affected = new Set<number>();
+
+    const nextClusters = clusters.map((c, vIdx) =>
+      c.filter((st) => {
+        if (uidSet.has(st.uid)) {
+          removedEntries.push({ store: st, originalVehicleIdx: vIdx, deletedAt: Date.now() });
+          affected.add(vIdx);
+          return false;
+        }
+        return true;
+      })
+    );
+
+    setClusters(nextClusters);
+    setDeletedStores((prev) => [...removedEntries, ...prev]);
+    setSelectedStoreUids([]);
+    await refreshVehicles(Array.from(affected), nextClusters, activeDepot, false, osrmSettings);
+    showToast(`Deleted ${removedEntries.length} selected store(s). Use Undo in left panel to restore.`);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && selectedStoreUids.length > 0) {
+        setSelectedStoreUids([]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedStoreUids.length]);
+
   // ── Pin Depot on Map ──
   const handleDepotPicked = (lat: number, lng: number) => {
     setIsPickingDepot(false);
@@ -1043,6 +1109,8 @@ function PlannerApp() {
         customerTotals={customerTotals}
         isDrawingLasso={isDrawingLasso}
         isPickingDepot={isPickingDepot}
+        selectedStoreUids={selectedStoreUids}
+        onToggleSelectStore={handleToggleSelectStore}
         onLassoComplete={handleLassoComplete}
         onDepotPicked={handleDepotPicked}
         onOpenTransferSingle={handleOpenTransferSingle}
@@ -1306,6 +1374,31 @@ function PlannerApp() {
         <div className="loading-overlay">
           <div className="spinner" />
           <div style={{ fontSize: 13.5, fontWeight: 700, color: '#7dd3fc' }}>{loadingMsg}</div>
+        </div>
+      )}
+
+      {selectedStoreUids.length > 0 && (
+        <div className="multi-select-bar">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 700 }}>
+            <CheckSquare size={14} color="var(--accent)" />
+            {selectedStoreUids.length} selected
+          </span>
+          <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+            (Ctrl+Click to add/remove)
+          </span>
+          <button className="btn btn-sm btn-primary" onClick={handleMoveSelectedStores}>
+            <Truck size={12} /> Move to Vehicle
+          </button>
+          <button className="btn btn-sm btn-rose" onClick={handleDeleteSelectedStores}>
+            <Trash2 size={12} /> Delete
+          </button>
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={() => setSelectedStoreUids([])}
+            title="Clear selection (Esc)"
+          >
+            <X size={12} /> Clear
+          </button>
         </div>
       )}
 

@@ -736,6 +736,33 @@ select {
   box-shadow: 0 0 0 2px #ffffff, 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
+.srp-stop-selected {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.35), 0 4px 12px rgba(0, 0, 0, 0.5) !important;
+  transform: scale(1.18);
+  z-index: 998 !important;
+}
+
+.multi-select-bar {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-panel-solid);
+  color: var(--text-main);
+  border: 1.5px solid var(--border-accent);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(12px);
+  flex-wrap: wrap;
+}
+
 .srp-flag-badge {
   position: absolute;
   top: -3px;

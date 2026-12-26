@@ -40,6 +40,8 @@ interface RouteMapProps {
   customerTotals: Record<string, number>;
   isDrawingLasso: boolean;
   isPickingDepot: boolean;
+  selectedStoreUids: string[];
+  onToggleSelectStore: (uid: string) => void;
   onLassoComplete: (polygonLngLat: [number, number][]) => void;
   onDepotPicked: (lat: number, lng: number) => void;
   onOpenTransferSingle: (vIdx: number, sIdx: number) => void;
@@ -74,6 +76,8 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   customerTotals,
   isDrawingLasso,
   isPickingDepot,
+  selectedStoreUids,
+  onToggleSelectStore,
   onLassoComplete,
   onDepotPicked,
   onOpenTransferSingle,
@@ -95,11 +99,13 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   const setupLayersRef = useRef<(() => void) | null>(null);
   const drawingRef = useRef(isDrawingLasso);
   const pickingDepotRef = useRef(isPickingDepot);
+  const onToggleSelectRef = useRef(onToggleSelectStore);
   const onLassoCompleteRef = useRef(onLassoComplete);
   const onDepotPickedRef = useRef(onDepotPicked);
   mapStyleRef.current = mapStyle;
   drawingRef.current = isDrawingLasso;
   pickingDepotRef.current = isPickingDepot;
+  onToggleSelectRef.current = onToggleSelectStore;
   onLassoCompleteRef.current = onLassoComplete;
   onDepotPickedRef.current = onDepotPicked;
 
@@ -549,6 +555,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     }
 
     const jitterRegistry = new Map<string, number>();
+    const selectedSet = new Set(selectedStoreUids);
 
     clusters.forEach((cluster, vIdx) => {
       const isVis = vehicleVisibility[vIdx] ?? true;
@@ -568,6 +575,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
         const el = document.createElement('div');
         el.style.opacity = isDim ? '0.2' : '1';
+        const isSelected = selectedSet.has(store.uid);
         if (isHv) {
           el.className = 'srp-flag-wrap';
           el.innerHTML = `
@@ -579,14 +587,27 @@ export const RouteMap: React.FC<RouteMapProps> = ({
                       fill="${color}" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="round"/>
               </svg>
             </div>
-            <div class="srp-stop-marker srp-hv-dot" style="background:${color}; color:${contrast};">${seq}</div>
+            <div class="srp-stop-marker srp-hv-dot ${isSelected ? 'srp-stop-selected' : ''}" style="background:${color}; color:${contrast};">${seq}</div>
           `;
         } else {
-          el.className = 'srp-stop-marker';
+          el.className = `srp-stop-marker ${isSelected ? 'srp-stop-selected' : ''}`;
           el.style.background = color;
           el.style.color = contrast;
           el.textContent = String(seq);
         }
+
+        // Ctrl+Click (or Cmd+Click) toggles multi-store selection without opening popup
+        el.addEventListener(
+          'click',
+          (ev) => {
+            if (ev.ctrlKey || ev.metaKey) {
+              ev.stopPropagation();
+              ev.preventDefault();
+              onToggleSelectRef.current(store.uid);
+            }
+          },
+          { capture: true }
+        );
 
         const popupNode = document.createElement('div');
         popupNode.innerHTML = `
@@ -680,6 +701,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     customerTotals,
     showExtrusions,
     showReturnLegs,
+    selectedStoreUids,
     onOpenTransferSingle,
     onDeleteStore,
   ]);
