@@ -30,7 +30,11 @@ import {
   fetchLocalRoundTripRoute,
   geometryToMetrics,
 } from './services/osrm';
-import { clusterStores, optimizeVehicleRouteAsync } from './solver/optimizer';
+import {
+  clusterStores,
+  clusterStoresEqualShare,
+  optimizeVehicleRouteAsync,
+} from './solver/optimizer';
 import {
   BranchColumnMapping,
   BranchDepot,
@@ -523,13 +527,24 @@ function PlannerApp() {
         return;
       }
 
-      const targetCap = payload.equalShare
-        ? Math.ceil(poolStores.length / enabledSelections.length)
-        : DEFAULT_BILLS_PER_VEHICLE;
-      const balancedConfigs = configs.map((c) => ({ ...c, maxBills: targetCap }));
-
-      const { clusters: distributed } = clusterStores(poolStores, depotToUse, balancedConfigs);
-      rawClusters = distributed;
+      if (payload.equalShare) {
+        rawClusters = clusterStoresEqualShare(
+          poolStores,
+          depotToUse,
+          enabledSelections.length
+        );
+      } else {
+        const balancedConfigs = configs.map((c) => ({
+          ...c,
+          maxBills: DEFAULT_BILLS_PER_VEHICLE,
+        }));
+        const { clusters: distributed } = clusterStores(
+          poolStores,
+          depotToUse,
+          balancedConfigs
+        );
+        rawClusters = distributed;
+      }
     } else {
       // Dedicated per-vehicle mode
       const claimedUids = new Set<string>();
@@ -1106,12 +1121,12 @@ function PlannerApp() {
           if (allStores.length === 0) return;
           const equalCap = Math.ceil(allStores.length / clusters.length);
           const eqConfigs = vehicleConfigs.map((c) => ({ ...c, maxBills: equalCap }));
-          const { clusters: eqClusters } = clusterStores(allStores, depotToUse, eqConfigs);
+          const eqClusters = clusterStoresEqualShare(allStores, depotToUse, clusters.length);
           setVehicleConfigs(eqConfigs);
           setClusters(eqClusters);
           const idxs = eqClusters.map((_, i) => i);
           await refreshVehicles(idxs, eqClusters, depotToUse, true, osrmSettings);
-          showToast(`Equal Share applied: ~${equalCap} bills per vehicle.`);
+          showToast(`Equal Share applied (~${equalCap} bills/vehicle, contiguous territories).`);
         }}
         onAddVehicle={handleAddVehicle}
         flagEnabled={flagEnabled}

@@ -192,6 +192,123 @@ export function clusterStores(
 }
 
 /** Compute exact closed-loop round-trip tour cost (depot = -1, stops = 0..n-1) in METERS. */
+/**
+ * Geographic Equal-Share Clustering (Polar Sweep + Boundary Swap Refinement):
+ * Divides stores equally across N vehicles into contiguous, non-overlapping sectors
+ * around the Depot (BRN), then refines boundaries by nearest-centroid distance swaps
+ * so each vehicle acquires its nearest stores with zero territory scattering.
+ */
+export function clusterStoresEqualShare(
+  stores: StoreRecord[],
+  depot: BranchDepot,
+  k: number
+): StoreRecord[][] {
+  if (k <= 0 || stores.length === 0) {
+    return Array.from({ length: Math.max(0, k) }, () => []);
+  }
+  if (k === 1) return [[...stores]];
+
+  // 1. Group co-located stores (<= 200m) so same-building stores stay together
+  const units = buildMicroClusters(stores);
+
+  // 2. Sort units by polar angle from depot, starting at the largest angular gap
+  const withAngle = units.map((u) => {
+    let ang = Math.atan2(u.lat - depot.lat, u.lng - depot.lng);
+    if (ang < 0) ang += Math.PI * 2;
+    const distDepot = haversineMeters(depot.lat, depot.lng, u.lat, u.lng);
+    return { u, ang, distDepot };
+  });
+  withAngle.sort((a, b) => a.ang - b.ang);
+
+  let maxGap = -1;
+  let startIdx = 0;
+  for (let i = 0; i < withAngle.length; i++) {
+    const next = (i + 1) % withAngle.length;
+    const gap =
+      next === 0
+        ? withAngle[0].ang + Math.PI * 2 - withAngle[i].ang
+        : withAngle[next].ang - withAngle[i].ang;
+    if (gap > maxGap) {
+      maxGap = gap;
+      startIdx = next;
+    }
+  }
+  const orderedUnits = [
+    ...withAngle.slice(startIdx).map((x) => x.u),
+    ...withAngle.slice(0, startIdx).map((x) => x.u),
+  ];
+
+  // 3. Sweep contiguously, filling each vehicle up to its equal target share
+  const totalBills = stores.length;
+  const baseShare = Math.floor(totalBills / k);
+  const rem = totalBills % k;
+  const targets = Array.from({ length: k }, (_, i) => baseShare + (i < rem ? 1 : 0));
+
+  const unitGroups: WorkUnit[][] = Array.from({ length: k }, () => []);
+  const loads = new Array<number>(k).fill(0);
+  let vPtr = 0;
+
+  for (const u of orderedUnits) {
+    while (vPtr < k - 1 && loads[vPtr] >= targets[vPtr]) {
+      vPtr++;
+    }
+    // If adding this unit stays closer to target than skipping it, assign to vPtr; else advance
+    if (
+      vPtr < k - 1 &&
+      loads[vPtr] > 0 &&
+      Math.abs(loads[vPtr] + u.billCount - targets[vPtr]) >
+        Math.abs(loads[vPtr] - targets[vPtr])
+    ) {
+      vPtr++;
+    }
+    unitGroups[vPtr].push(u);
+    loads[vPtr] += u.billCount;
+  }
+
+  // 4. Local Boundary Swap Refinement: swap pairs of equal-size (or 1-bill) units between
+  // different vehicles if doing so strictly reduces total distance to each vehicle's centroid.
+  const computeCentroids = () =>
+    unitGroups.map((grp) => {
+      if (grp.length === 0) return { lat: depot.lat, lng: depot.lng };
+      const totB = grp.reduce((s, x) => s + x.billCount, 0);
+      return {
+        lat: grp.reduce((s, x) => s + x.lat * x.billCount, 0) / totB,
+        lng: grp.reduce((s, x) => s + x.lng * x.billCount, 0) / totB,
+      };
+    });
+
+  for (let pass = 0; pass < 6; pass++) {
+    let swapped = false;
+    const cts = computeCentroids();
+    for (let a = 0; a < k; a++) {
+      for (let b = a + 1; b < k; b++) {
+        for (let ia = 0; ia < unitGroups[a].length; ia++) {
+          for (let ib = 0; ib < unitGroups[b].length; ib++) {
+            const ua = unitGroups[a][ia];
+            const ub = unitGroups[b][ib];
+            // Keep equal share balanced (allow swap only if billCount matches or improves balance)
+            if (ua.billCount !== ub.billCount) continue;
+            const curCost =
+              haversineMeters(ua.lat, ua.lng, cts[a].lat, cts[a].lng) +
+              haversineMeters(ub.lat, ub.lng, cts[b].lat, cts[b].lng);
+            const newCost =
+              haversineMeters(ua.lat, ua.lng, cts[b].lat, cts[b].lng) +
+              haversineMeters(ub.lat, ub.lng, cts[a].lat, cts[a].lng);
+            if (newCost < curCost - 50) {
+              unitGroups[a][ia] = ub;
+              unitGroups[b][ib] = ua;
+              swapped = true;
+            }
+          }
+        }
+      }
+    }
+    if (!swapped) break;
+  }
+
+  return unitGroups.map((grp) => grp.flatMap((u) => u.stores));
+}
+
 function tourCost(order: number[], distFn: (a: number, b: number) => number): number {
   if (order.length === 0) return 0;
   let total = distFn(-1, order[0]);

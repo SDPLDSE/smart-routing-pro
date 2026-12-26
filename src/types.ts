@@ -94,7 +94,7 @@ export interface RouteGeometry {
   totalDistM: number;
   totalDurSec: number;
   segments: RouteSegmentInfo[];
-  source: 'osrm-local' | 'estimated';
+  source: 'osrm-local' | 'osrm-public' | 'estimated';
 }
 
 export interface VehicleMetrics {
@@ -104,7 +104,7 @@ export interface VehicleMetrics {
   durationSec: number;
   timeStr: string;
   status: 'idle' | 'calculating' | 'ready' | 'estimated' | 'error';
-  source: 'osrm-local' | 'estimated';
+  source: 'osrm-local' | 'osrm-public' | 'estimated';
 }
 
 export interface DeletedStoreEntry {
@@ -170,7 +170,7 @@ export interface SharedDriverPayload {
   metrics?: {
     distKm: number;
     timeStr: string;
-    source: 'osrm-local' | 'estimated';
+    source: 'osrm-local' | 'osrm-public' | 'estimated';
   };
 }
 

@@ -2,21 +2,43 @@ import { OsrmHealthStatus, OsrmSettings, RouteGeometry, RouteSegmentInfo } from 
 import { formatDurationHMS, haversineMeters } from '../utils/geo';
 
 /**
- * STRICTLY LOCAL / SELF-HOSTED OSRM CLIENT.
- * Zero calls to public router.project-osrm.org are made anywhere in this app.
+ * OSRM CLIENT: Tries Local / Self-Hosted OSRM first, and automatically falls back
+ * to Public OSRM (https://router.project-osrm.org) when local OSRM is offline,
+ * ensuring real road polylines render on the map instead of straight lines.
  */
+const PUBLIC_OSRM_URL = 'https://router.project-osrm.org';
+
 function cleanBaseUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
 
-function guardNoPublicOsrm(url: string): string {
-  const cleaned = cleanBaseUrl(url);
-  if (/project-osrm\.org/i.test(cleaned)) {
-    throw new Error(
-      'Public OSRM is disabled by your configuration. Please enter your Local / Self-Hosted OSRM server URL.'
-    );
+async function fetchRouteWithFallback(
+  pathAndQuery: string,
+  settings: OsrmSettings,
+  timeoutMs: number
+): Promise<{ json: any; source: 'osrm-local' | 'osrm-public' }> {
+  const localBase = cleanBaseUrl(settings.url);
+  if (localBase) {
+    try {
+      const res = await fetchWithTimeout(`${localBase}${pathAndQuery}`, timeoutMs);
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.code === 'Ok') {
+          return { json, source: 'osrm-local' };
+        }
+      }
+    } catch {
+      // Local OSRM offline — fall through to Public OSRM
+    }
   }
-  return cleaned;
+
+  const pubRes = await fetchWithTimeout(`${PUBLIC_OSRM_URL}${pathAndQuery}`, 15000);
+  if (!pubRes.ok) throw new Error(`Public OSRM HTTP ${pubRes.status}`);
+  const pubJson = await pubRes.json();
+  if (pubJson?.code !== 'Ok') {
+    throw new Error(`Public OSRM error: ${pubJson?.code}`);
+  }
+  return { json: pubJson, source: 'osrm-public' };
 }
 
 async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Response> {
@@ -36,11 +58,18 @@ export async function checkLocalOsrmHealth(
 ): Promise<OsrmHealthStatus> {
   let base: string;
   try {
-    base = guardNoPublicOsrm(settings.url);
-  } catch (e) {
+    base = cleanBaseUrl(settings.url);
+  } catch {
     return {
       state: 'offline',
-      message: (e as Error).message,
+      message: 'Invalid OSRM URL',
+      checkedAt: Date.now(),
+    };
+  }
+  if (!base) {
+    return {
+      state: 'offline',
+      message: 'Offline (using Public OSRM fallback)',
       checkedAt: Date.now(),
     };
   }
@@ -99,21 +128,14 @@ export async function fetchLocalDistanceMatrix(
   settings: OsrmSettings
 ): Promise<number[][] | null> {
   if (points.length < 2 || points.length > 100) return null;
-  let base: string;
-  try {
-    base = guardNoPublicOsrm(settings.url);
-  } catch {
-    return null;
-  }
   const coordStr = points.map((p) => `${p.lng},${p.lat}`).join(';');
   try {
-    const res = await fetchWithTimeout(
-      `${base}/table/v1/driving/${coordStr}?annotations=distance`,
+    const { json: data } = await fetchRouteWithFallback(
+      `/table/v1/driving/${coordStr}?annotations=distance`,
+      settings,
       12000
     );
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.code !== 'Ok' || !Array.isArray(data.distances)) return null;
+    if (!Array.isArray(data.distances)) return null;
 
     // Normalize any null cells to Haversine * windingFactor IN METERS (zero km/m mismatch!)
     const n = points.length;
@@ -225,13 +247,6 @@ export async function fetchLocalRoundTripRoute(
     return buildEstimatedRouteGeometry(depot, [], settings);
   }
 
-  let base: string;
-  try {
-    base = guardNoPublicOsrm(settings.url);
-  } catch {
-    return buildEstimatedRouteGeometry(depot, stops, settings);
-  }
-
   const allPts = [
     { lat: depot.lat, lng: depot.lng },
     ...stops.map((s) => ({ lat: s.lat, lng: s.lng })),
@@ -239,24 +254,42 @@ export async function fetchLocalRoundTripRoute(
   ];
 
   try {
-    // Single closed-loop OSRM request: BRN -> Stop 1 -> ... -> Stop N -> BRN (50% fewer HTTP calls)
-    const loopCoordStr = allPts.map((p) => `${p.lng},${p.lat}`).join(';');
     const lastStop = stops[stops.length - 1];
+    let fullCoords: [number, number][] = [];
+    let legs: Array<{ distance: number; duration: number }> = [];
+    let usedSource: 'osrm-local' | 'osrm-public' = 'osrm-local';
 
-    const res = await fetchWithTimeout(
-      `${base}/route/v1/driving/${loopCoordStr}?overview=full&geometries=geojson&continue_straight=false&steps=false`,
-      25000
-    );
-
-    if (!res.ok) throw new Error(`Local OSRM HTTP ${res.status}`);
-    const json = await res.json();
-    if (json?.code !== 'Ok' || !json.routes?.length) {
-      throw new Error(`OSRM route error: ${json?.code}`);
+    // Chunk into slices of <= 90 waypoints if needed so Public OSRM (100-pt cap) also succeeds
+    const MAX_CHUNK = 90;
+    if (allPts.length <= MAX_CHUNK) {
+      const loopCoordStr = allPts.map((p) => `${p.lng},${p.lat}`).join(';');
+      const { json, source } = await fetchRouteWithFallback(
+        `/route/v1/driving/${loopCoordStr}?overview=full&geometries=geojson&continue_straight=false&steps=false`,
+        settings,
+        20000
+      );
+      if (!json.routes?.length) throw new Error('No OSRM route');
+      fullCoords = json.routes[0].geometry.coordinates;
+      legs = json.routes[0].legs ?? [];
+      usedSource = source;
+    } else {
+      for (let i = 0; i < allPts.length - 1; i += MAX_CHUNK - 1) {
+        const slice = allPts.slice(i, i + MAX_CHUNK);
+        if (slice.length < 2) break;
+        const coordStr = slice.map((p) => `${p.lng},${p.lat}`).join(';');
+        const { json, source } = await fetchRouteWithFallback(
+          `/route/v1/driving/${coordStr}?overview=full&geometries=geojson&continue_straight=false&steps=false`,
+          settings,
+          20000
+        );
+        usedSource = source;
+        const r = json.routes?.[0];
+        if (!r) throw new Error('No OSRM route chunk');
+        const coords: [number, number][] = r.geometry.coordinates;
+        fullCoords = fullCoords.length === 0 ? coords : [...fullCoords, ...coords.slice(1)];
+        legs = [...legs, ...(r.legs ?? [])];
+      }
     }
-
-    const route = json.routes[0];
-    const fullCoords: [number, number][] = route.geometry.coordinates;
-    const legs: Array<{ distance: number; duration: number }> = route.legs ?? [];
 
     // Find split index in fullCoords closest to lastStop so delivery & return legs render separately
     let splitIdx = fullCoords.length - 1;
@@ -326,7 +359,7 @@ export async function fetchLocalRoundTripRoute(
       totalDistM: deliveryDistM + returnDistM,
       totalDurSec: deliveryDurSec + returnDurSec,
       segments,
-      source: 'osrm-local',
+      source: usedSource,
     };
   } catch (err) {
     if (!settings.allowOfflineFallback) {
@@ -345,22 +378,20 @@ export async function fetchLocalPointToPoint(
   coords: [number, number][];
   distanceM: number;
   durationSec: number;
-  source: 'osrm-local' | 'estimated';
+  source: 'osrm-local' | 'osrm-public' | 'estimated';
 }> {
   try {
-    const base = guardNoPublicOsrm(settings.url);
-    const res = await fetchWithTimeout(
-      `${base}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=false`,
+    const { json, source } = await fetchRouteWithFallback(
+      `/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=false`,
+      settings,
       7000
     );
-    if (!res.ok) throw new Error('HTTP error');
-    const json = await res.json();
-    if (json?.code === 'Ok' && json.routes?.length) {
+    if (json.routes?.length) {
       return {
         coords: json.routes[0].geometry.coordinates,
         distanceM: json.routes[0].distance,
         durationSec: json.routes[0].duration,
-        source: 'osrm-local',
+        source,
       };
     }
     throw new Error('No route');
@@ -385,7 +416,7 @@ export function geometryToMetrics(geo: RouteGeometry) {
     returnDistKm: geo.returnDistM / 1000,
     durationSec: geo.totalDurSec,
     timeStr: formatDurationHMS(geo.totalDurSec),
-    status: geo.source === 'osrm-local' ? ('ready' as const) : ('estimated' as const),
+    status: geo.source === 'estimated' ? ('estimated' as const) : ('ready' as const),
     source: geo.source,
   };
 }
