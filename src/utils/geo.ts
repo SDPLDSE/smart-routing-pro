@@ -139,3 +139,18 @@ export function applyOverlapJitter(
   const radius = 0.00016 * ring;
   return [lat + Math.sin(angle) * radius, lng + Math.cos(angle) * radius];
 }
+
+
+export function formatCompactINR(amount: number): string {
+  const n = Math.round(amount || 0);
+  const abs = Math.abs(n);
+  if (abs >= 100000) {
+    const l = n / 100000;
+    return `${Number(l.toFixed(2))}L`;
+  }
+  if (abs >= 1000) {
+    const k = n / 1000;
+    return `${Number(k.toFixed(1))}K`;
+  }
+  return String(n);
+}

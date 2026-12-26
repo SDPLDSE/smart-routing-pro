@@ -16,7 +16,7 @@ import {
 import { CHANNEL_CAPACITY_AMOUNT } from '../constants';
 import { BranchDepot, StoreRecord, VehicleConfig, VehicleMetrics } from '../types';
 import { getContrastColor } from '../utils/color';
-import { formatCurrencyINR, formatDurationHMS } from '../utils/geo';
+import { formatCompactINR, formatCurrencyINR, formatDurationHMS } from '../utils/geo';
 import { buildGoogleMapsMultiStopUrl } from '../utils/share';
 
 interface SummaryPanelProps {
@@ -157,26 +157,26 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
 
       <div className="panel-scroll">
         {/* Global KPI Strip */}
-        <div className="kpi-strip">
+        <div className="kpi-strip" style={{ fontVariantNumeric: 'tabular-nums' }}>
           <div className="kpi-card">
             <span className="kpi-lbl">Bills</span>
-            <span className="kpi-val mono">{totalBills}</span>
+            <span className="kpi-val">{totalBills}</span>
           </div>
           <div className="kpi-card">
             <span className="kpi-lbl">Value</span>
-            <span className="kpi-val mono" style={{ color: 'var(--amber)' }}>
-              ₹{formatCurrencyINR(totalAmount)}
+            <span className="kpi-val" style={{ color: 'var(--amber)' }}>
+              {formatCompactINR(totalAmount)}
             </span>
           </div>
           <div className="kpi-card">
             <span className="kpi-lbl">Loop KM</span>
-            <span className="kpi-val mono" style={{ color: 'var(--emerald)' }}>
+            <span className="kpi-val" style={{ color: 'var(--emerald)' }}>
               {totalKm.toFixed(1)}
             </span>
           </div>
           <div className="kpi-card">
             <span className="kpi-lbl">Time</span>
-            <span className="kpi-val mono" style={{ fontSize: 11 }}>
+            <span className="kpi-val" style={{ fontSize: 11 }}>
               {formatDurationHMS(totalDurSec)}
             </span>
           </div>
@@ -199,7 +199,10 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
           </div>
         ) : tab === 'summary' ? (
           <div ref={captureRef} className="table-wrap" style={{ flex: '0 1 auto', overflowX: 'hidden' }}>
-            <table className="data-table" style={{ tableLayout: 'fixed', width: '100%' }}>
+            <table
+              className="data-table"
+              style={{ tableLayout: 'fixed', width: '100%', fontVariantNumeric: 'tabular-nums' }}
+            >
               <thead>
                 <tr>
                   <th style={{ textAlign: 'center', width: 24 }}>
@@ -271,17 +274,17 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
                             : ''}
                         </div>
                       </td>
-                      <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>
                         {cluster.length}
                       </td>
-                      <td className="mono" style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: 700 }}>₹{formatCurrencyINR(amt)}</div>
-                        <div style={{ fontSize: 9.5, opacity: 0.82 }}>{occ}% cap</div>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 700 }}>{formatCompactINR(amt)}</div>
+                        <div style={{ fontSize: 9.5, opacity: 0.85 }}>{occ}% cap</div>
                       </td>
-                      <td className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>
                         {m?.status === 'calculating' ? '...' : (m?.distKm ?? 0).toFixed(1)}
                       </td>
-                      <td className="mono" style={{ textAlign: 'right', fontSize: 10.5 }}>
+                      <td style={{ textAlign: 'right', fontSize: 10.5 }}>
                         {m?.status === 'calculating' ? '...' : m?.timeStr ?? '00:00:00'}
                       </td>
                       <td
@@ -319,16 +322,16 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
                 <tr style={{ background: 'var(--bg-card)', color: 'var(--text-main)', fontWeight: 800 }}>
                   <td />
                   <td style={{ fontSize: 10 }}>TOTAL</td>
-                  <td className="mono" style={{ textAlign: 'right', fontSize: 10 }}>
+                  <td style={{ textAlign: 'right', fontSize: 10 }}>
                     {totalBills}
                   </td>
-                  <td className="mono" style={{ textAlign: 'right', color: 'var(--amber)', fontSize: 10 }}>
-                    ₹{formatCurrencyINR(totalAmount)}
+                  <td style={{ textAlign: 'right', color: 'var(--amber)', fontSize: 10 }}>
+                    {formatCompactINR(totalAmount)}
                   </td>
-                  <td className="mono" style={{ textAlign: 'right', color: 'var(--emerald)', fontSize: 10 }}>
+                  <td style={{ textAlign: 'right', color: 'var(--emerald)', fontSize: 10 }}>
                     {totalKm.toFixed(1)}
                   </td>
-                  <td className="mono" style={{ textAlign: 'right', fontSize: 10 }}>
+                  <td style={{ textAlign: 'right', fontSize: 10 }}>
                     {formatDurationHMS(totalDurSec)}
                   </td>
                   <td />
