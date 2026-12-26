@@ -559,9 +559,11 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       const isDim = hoveredVehicleIdx !== null && hoveredVehicleIdx !== vIdx;
 
       cluster.forEach((store, sIdx) => {
-        const [jLat, jLng] = applyOverlapJitter(store.lat, store.lng, jitterRegistry);
         const custTotal = customerTotals[store.customerCode] ?? store.netAmount;
         const isHv = flagEnabled && custTotal > flagThreshold;
+        if (flagEnabled && !isHv) return;
+
+        const [jLat, jLng] = applyOverlapJitter(store.lat, store.lng, jitterRegistry);
         const seq = sIdx + 1;
 
         const el = document.createElement('div');

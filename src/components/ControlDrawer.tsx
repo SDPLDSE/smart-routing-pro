@@ -323,8 +323,8 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
           </div>
           <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
             {flagEnabled
-              ? `Showing flags for stores > ₹${formatCurrencyINR(flagThreshold)}.`
-              : `OFF — Tick above to show flags > ₹${formatCurrencyINR(flagThreshold)}.`}
+              ? `Showing ONLY flagged stores > ₹${formatCurrencyINR(flagThreshold)} on map.`
+              : `OFF — Tick above to show only stores > ₹${formatCurrencyINR(flagThreshold)}.`}
           </div>
         </div>
 
