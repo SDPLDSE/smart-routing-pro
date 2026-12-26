@@ -1149,88 +1149,143 @@ select {
 }
 
 
-/* ── Login Page ── */
+/* ── Login Page (Glassmorphism Mountain UI) ── */
 .login-backdrop {
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 20% 20%, rgba(14, 165, 233, 0.16), transparent 45%),
-    radial-gradient(circle at 80% 80%, rgba(16, 185, 129, 0.12), transparent 45%),
-    #020617;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
   z-index: 2000;
+  background: #4a29a8;
 }
 
-.login-card {
+.login-bg-svg {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-width: 400px;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 16px;
-  padding: 26px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.login-glass-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 360px;
+  padding: 36px 30px 32px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 24px 60px rgba(15, 10, 45, 0.45);
   backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 22px;
+.login-glass-title {
+  margin: 0 0 24px;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.01em;
 }
 
-.login-form {
+.login-glass-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-.input-with-icon {
+.login-pill-field {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.input-with-icon .input-icon {
+.login-pill-field input {
+  width: 100%;
+  padding: 11px 42px 11px 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.login-pill-field input::placeholder {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.login-pill-field input:focus {
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.login-pill-icon {
   position: absolute;
-  left: 10px;
-  color: #64748b;
+  right: 16px;
+  color: #ffffff;
+  opacity: 0.9;
   pointer-events: none;
 }
 
-.input-with-icon input {
-  width: 100%;
-  padding-left: 32px;
-}
-
-.login-error {
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: rgba(244, 63, 94, 0.16);
-  border: 1px solid rgba(244, 63, 94, 0.35);
-  color: #fda4af;
-  font-size: 12px;
-}
-
-.login-submit {
-  width: 100%;
-  justify-content: center;
-  padding: 10px 14px;
-  font-size: 13.5px;
-  margin-top: 4px;
-}
-
-.login-hint {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(148, 163, 184, 0.14);
-  display: flex;
+.login-remember-row {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
-  color: #94a3b8;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  margin-top: 2px;
+  padding-left: 4px;
+}
+
+.login-remember-row input {
+  width: 14px;
+  height: 14px;
+  accent-color: #ffffff;
+  cursor: pointer;
+}
+
+.login-glass-error {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.35);
+  border: 1px solid rgba(254, 202, 202, 0.65);
+  color: #ffffff;
+  font-size: 12px;
+  text-align: center;
+}
+
+.login-pill-btn {
+  width: 100%;
+  margin-top: 4px;
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: none;
+  background: #ffffff;
+  color: #1e1b4b;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(15, 10, 45, 0.25);
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.login-pill-btn:hover {
+  background: #f1f5f9;
+  transform: translateY(-1px);
+}
+
+.login-pill-btn:active {
+  transform: translateY(0);
 }
 
 /* ── XL Modal + LEAP Excel Preview & Filters ── */

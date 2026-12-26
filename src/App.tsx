@@ -429,7 +429,7 @@ function PlannerApp() {
 
       // Check if this is a LEAP report (raw item-level or enhanced)
       if (isLeapFormat(sheet.columns)) {
-        setLoadingMsg('Deduplicating invoices & enriching from Neon daily_drcp_report...');
+        setLoadingMsg('Deduplicating invoices & enriching store data...');
         const deduped = parseAndDeduplicateLeap(sheet.rows);
         try {
           const { enriched, matchedGps, matchedDse, totalUniqueStores } =
@@ -437,7 +437,7 @@ function PlannerApp() {
           setLeapRows(enriched);
           setLeapFileName(sheet.fileName);
           setLeapNeonStatus(
-            `Neon daily_drcp_report connected · ${enriched.length} unique invoices · ${matchedGps}/${totalUniqueStores} stores GPS matched · ${matchedDse}/${enriched.length} DSE names`
+            `Database connected · ${enriched.length} unique invoices · ${matchedGps}/${totalUniqueStores} stores GPS matched · ${matchedDse}/${enriched.length} DSE names`
           );
           setLeapPreviewOpen(true);
           setStatusMessage(
@@ -447,7 +447,7 @@ function PlannerApp() {
           setLeapRows(deduped);
           setLeapFileName(sheet.fileName);
           setLeapNeonStatus(
-            `Neon lookup failed (${(neonErr as Error).message}) — showing parsed rows.`
+            `Database lookup failed (${(neonErr as Error).message}) — showing parsed rows.`
           );
           setLeapPreviewOpen(true);
         } finally {
