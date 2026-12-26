@@ -54,6 +54,7 @@ import {
   buildStoresFromRaw,
   enhancedRowsToStoreRecords,
   exportCombinedExcel,
+  exportHighValueStoresExcel,
   exportLeapExcel,
   exportResultsExcel,
   exportSummaryExcel,
@@ -109,8 +110,9 @@ function PlannerApp() {
     message: 'Checking Local OSRM...',
   });
   const [mapStyle, setMapStyle] = useState<MapStyleKey>(() =>
-    readStoredJson(STORAGE_KEYS.mapStyle, 'google-road')
+    readStoredJson(STORAGE_KEYS.mapStyle, 'positron')
   );
+  const [flagEnabled, setFlagEnabled] = useState<boolean>(false);
   const [flagThreshold, setFlagThreshold] = useState<number>(() =>
     readStoredJson(STORAGE_KEYS.flagThreshold, DEFAULT_FLAG_THRESHOLD)
   );
@@ -1018,6 +1020,7 @@ function PlannerApp() {
         vehicleGeometries={vehicleGeometries}
         vehicleVisibility={vehicleVisibility}
         hoveredVehicleIdx={hoveredVehicleIdx}
+        flagEnabled={flagEnabled}
         flagThreshold={flagThreshold}
         customerTotals={customerTotals}
         isDrawingLasso={isDrawingLasso}
@@ -1111,8 +1114,21 @@ function PlannerApp() {
           showToast(`Equal Share applied: ~${equalCap} bills per vehicle.`);
         }}
         onAddVehicle={handleAddVehicle}
+        flagEnabled={flagEnabled}
+        onToggleFlagEnabled={setFlagEnabled}
         flagThreshold={flagThreshold}
         onChangeFlagThreshold={setFlagThreshold}
+        onDownloadHighValueStores={() => {
+          const ok = exportHighValueStoresExcel(
+            clusters,
+            vehicleConfigs,
+            customerTotals,
+            flagThreshold
+          );
+          if (!ok) {
+            showToast(`No stores found above ₹${flagThreshold.toLocaleString('en-IN')}.`);
+          }
+        }}
         onExportResults={() => exportResultsExcel(clusters, vehicleConfigs, vehicleMetrics)}
         onExportSummary={() => exportSummaryExcel(clusters, vehicleConfigs, vehicleMetrics)}
         onExportLeap={() =>

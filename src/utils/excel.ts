@@ -594,3 +594,43 @@ export function exportCombinedExcel(
   }
   downloadWorkbook(wb, `Network_Mapping_ALL_${getDateStamp()}.xlsx`);
 }
+
+
+export function exportHighValueStoresExcel(
+  clusters: StoreRecord[][],
+  vehicleConfigs: VehicleConfig[],
+  customerTotals: Record<string, number>,
+  flagThreshold: number
+): boolean {
+  const rows: Record<string, unknown>[] = [];
+  clusters.forEach((cluster, vIdx) => {
+    const vName = vehicleConfigs[vIdx]?.name ?? `V${vIdx + 1}`;
+    cluster.forEach((s, sIdx) => {
+      const custTotal = customerTotals[s.customerCode] ?? s.netAmount;
+      if (custTotal > flagThreshold) {
+        rows.push({
+          Vehicle: vName,
+          Sequence_No: sIdx + 1,
+          Customer_Code: s.customerCode,
+          Customer_Name: s.customerName,
+          Invoice_No: s.invoiceNo,
+          Invoice_Date: s.invoiceDate,
+          Invoice_Amount: Number(s.netAmount.toFixed(2)),
+          Customer_Total_Amount: Number(custTotal.toFixed(2)),
+          Category: s.category,
+          Channel: s.channel,
+          DSE_Code: s.dseCode ?? '',
+          DSE_Name: s.dseName ?? '',
+          Latitude: s.lat,
+          Longitude: s.lng,
+        });
+      }
+    });
+  });
+
+  if (rows.length === 0) return false;
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'High_Value_Stores');
+  downloadWorkbook(wb, `High_Value_Stores_${getDateStamp()}.xlsx`);
+  return true;
+}

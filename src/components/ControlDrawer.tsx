@@ -43,8 +43,11 @@ interface ControlDrawerProps {
   onRecalculateAll: () => void;
   onEqualShareRedistribute: () => void;
   onAddVehicle: () => void;
+  flagEnabled: boolean;
+  onToggleFlagEnabled: (enabled: boolean) => void;
   flagThreshold: number;
   onChangeFlagThreshold: (val: number) => void;
+  onDownloadHighValueStores: () => void;
   onExportResults: () => void;
   onExportSummary: () => void;
   onExportLeap: () => void;
@@ -79,8 +82,11 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
   onRecalculateAll,
   onEqualShareRedistribute,
   onAddVehicle,
+  flagEnabled,
+  onToggleFlagEnabled,
   flagThreshold,
   onChangeFlagThreshold,
+  onDownloadHighValueStores,
   onExportResults,
   onExportSummary,
   onExportLeap,
@@ -280,9 +286,30 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
         {/* 4. Flag Amount Threshold */}
         <div className="section-card">
           <div className="section-label">
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <Flag size={12} color="#f59e0b" /> High-Value Flag Threshold
-            </span>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                cursor: 'pointer',
+              }}
+              title="Tick to display waving flags on stores above threshold"
+            >
+              <input
+                type="checkbox"
+                checked={flagEnabled}
+                onChange={(e) => onToggleFlagEnabled(e.target.checked)}
+              />
+              <Flag size={12} color="#f59e0b" /> High-Value Flag
+            </label>
+            <button
+              className="btn-icon"
+              onClick={onDownloadHighValueStores}
+              disabled={!hasClusters}
+              title="Download High-Value Stores above threshold (with Vehicle & full details)"
+            >
+              <Download size={13} />
+            </button>
           </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <input
@@ -294,8 +321,10 @@ export const ControlDrawer: React.FC<ControlDrawerProps> = ({
               onChange={(e) => onChangeFlagThreshold(Math.max(0, Number(e.target.value) || 0))}
             />
           </div>
-          <div style={{ fontSize: 10, color: '#94a3b8' }}>
-            Customers above ₹{formatCurrencyINR(flagThreshold)} show waving flags & 3D pillars.
+          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
+            {flagEnabled
+              ? `Showing flags for stores > ₹${formatCurrencyINR(flagThreshold)}.`
+              : `OFF — Tick above to show flags > ₹${formatCurrencyINR(flagThreshold)}.`}
           </div>
         </div>
 

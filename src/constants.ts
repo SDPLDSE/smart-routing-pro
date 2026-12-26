@@ -275,7 +275,7 @@ export const STORAGE_KEYS = {
   branches: 'srp_saved_branches_v2',
   activeBranchId: 'srp_active_branch_id_v2',
   flagThreshold: 'srp_flag_threshold_v2',
-  mapStyle: 'srp_map_style_v3',
+  mapStyle: 'srp_map_style_v4',
   authBranchAbbr: 'srp_auth_branch_abbr_v2',
   neonUrl: 'srp_neon_url_v2',
   darkMode: 'srp_dark_mode_v1',

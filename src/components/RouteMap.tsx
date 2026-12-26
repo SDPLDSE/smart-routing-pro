@@ -35,6 +35,7 @@ interface RouteMapProps {
   vehicleGeometries: RouteGeometry[];
   vehicleVisibility: boolean[];
   hoveredVehicleIdx: number | null;
+  flagEnabled: boolean;
   flagThreshold: number;
   customerTotals: Record<string, number>;
   isDrawingLasso: boolean;
@@ -68,6 +69,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
   vehicleGeometries,
   vehicleVisibility,
   hoveredVehicleIdx,
+  flagEnabled,
   flagThreshold,
   customerTotals,
   isDrawingLasso,
@@ -317,6 +319,15 @@ export const RouteMap: React.FC<RouteMapProps> = ({
 
     map.on('style.load', setupCustomLayers);
     map.on('load', setupCustomLayers);
+    map.on('styledata', () => {
+      if (!map.getSource('routes-delivery') && map.getStyle()) {
+        try {
+          setupCustomLayers();
+        } catch {
+          // Wait for style.load
+        }
+      }
+    });
     if (map.isStyleLoaded()) {
       setupCustomLayers();
     }
@@ -366,7 +377,12 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     if (!map) return;
     if (prevStyleRef.current === mapStyle) return;
     prevStyleRef.current = mapStyle;
-    map.setStyle(getStyleDefinition(mapStyle));
+    map.setStyle(getStyleDefinition(mapStyle), { diff: false });
+    map.once('idle', () => {
+      if (!map.getSource('routes-delivery')) {
+        setupLayersRef.current?.();
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapStyle]);
 
@@ -479,7 +495,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
         });
       }
 
-      if (showExtrusions) {
+      if (flagEnabled && showExtrusions) {
         const seenCust = new Set<string>();
         cluster.forEach((s) => {
           const totalAmt = customerTotals[s.customerCode] ?? s.netAmount;
@@ -545,7 +561,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
       cluster.forEach((store, sIdx) => {
         const [jLat, jLng] = applyOverlapJitter(store.lat, store.lng, jitterRegistry);
         const custTotal = customerTotals[store.customerCode] ?? store.netAmount;
-        const isHv = custTotal > flagThreshold;
+        const isHv = flagEnabled && custTotal > flagThreshold;
         const seq = sIdx + 1;
 
         const el = document.createElement('div');
@@ -657,6 +673,7 @@ export const RouteMap: React.FC<RouteMapProps> = ({
     vehicleGeometries,
     vehicleVisibility,
     hoveredVehicleIdx,
+    flagEnabled,
     flagThreshold,
     customerTotals,
     showExtrusions,
