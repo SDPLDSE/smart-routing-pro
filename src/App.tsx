@@ -24,7 +24,7 @@ import {
   PRELOADED_BRANCHES,
   STORAGE_KEYS,
 } from './constants';
-import { enrichLeapRowsFromNeon } from './services/neon';
+import { enrichLeapRowsFromNeon, saveDriverRouteToNeon } from './services/neon';
 import {
   checkLocalOsrmHealth,
   fetchLocalRoundTripRoute,
@@ -991,7 +991,14 @@ function PlannerApp() {
       osrmSettings.url,
       vehicleMetrics[vIdx]
     );
-    const url = await encodeDriverUrl(payload);
+    let url = '';
+    try {
+      const shortId = await saveDriverRouteToNeon(payload);
+      const base = `${window.location.origin}${window.location.pathname}`.replace(/\/+$/, '');
+      url = `${base}/#/driver?id=${shortId}`;
+    } catch {
+      url = await encodeDriverUrl(payload);
+    }
     setShareState({
       open: true,
       vehicleName: payload.vehicleName,

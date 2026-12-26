@@ -300,9 +300,9 @@ export const ShareQrModal: React.FC<ShareQrModalProps> = ({
           </button>
         </div>
         <div className="modal-body" style={{ alignItems: 'center', textAlign: 'center' }}>
-          <div style={{ fontSize: 12, color: '#94a3b8' }}>
-            Serverless link containing <strong>{stopCount} stops</strong> packed right in the URL
-            hash. Scan on driver's phone — zero backend needed.
+          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            Short route link for <strong>{stopCount} stops</strong>. Scan on the driver&apos;s phone
+            for live GPS tracking and Green/Red visit status.
           </div>
 
           {qrDataUrl ? (
@@ -320,11 +320,11 @@ export const ShareQrModal: React.FC<ShareQrModalProps> = ({
             style={{
               width: '100%',
               padding: 8,
-              background: '#070d19',
+              background: 'var(--bg-card)',
               border: '1px dashed rgba(56, 189, 248, 0.5)',
               borderRadius: 8,
               fontSize: 9.5,
-              color: 'var(--text-muted)',
+              color: 'var(--text-main)',
               maxHeight: 72,
               overflowY: 'auto',
               wordBreak: 'break-all',

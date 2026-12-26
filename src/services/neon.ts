@@ -1,5 +1,6 @@
 import { neon } from '@neondatabase/serverless';
-import { EnhancedLeapRow } from '../types';
+import { DEFAULT_NEON_CONNECTION_STRING } from '../constants';
+import { EnhancedLeapRow, SharedDriverPayload } from '../types';
 
 export interface NeonDrcpMatch {
   retailerCode: string;
@@ -187,4 +188,58 @@ export async function enrichLeapRowsFromNeon(
     matchedDse,
     totalUniqueStores: storeCodes.length,
   };
+}
+
+function generateShortRouteId(): string {
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export async function saveDriverRouteToNeon(
+  payload: SharedDriverPayload,
+  connectionString = DEFAULT_NEON_CONNECTION_STRING
+): Promise<string> {
+  const sql = neon(connectionString);
+  const id = generateShortRouteId();
+  await sql`
+    INSERT INTO smart_routing (id, vehicle_name, payload_json, visited_indices)
+    VALUES (${id}, ${payload.vehicleName}, ${JSON.stringify(payload)}::jsonb, ARRAY[]::integer[])
+  `;
+  return id;
+}
+
+export async function loadDriverRouteFromNeon(
+  id: string,
+  connectionString = DEFAULT_NEON_CONNECTION_STRING
+): Promise<{ payload: SharedDriverPayload; visitedIndices: number[] } | null> {
+  const sql = neon(connectionString);
+  const rows = (await sql`
+    SELECT payload_json, visited_indices
+    FROM smart_routing
+    WHERE id = ${id}
+    LIMIT 1
+  `) as Array<{ payload_json: SharedDriverPayload; visited_indices: number[] | null }>;
+  if (!rows || rows.length === 0) return null;
+  return {
+    payload: rows[0].payload_json,
+    visitedIndices: Array.isArray(rows[0].visited_indices) ? rows[0].visited_indices : [],
+  };
+}
+
+export async function updateDriverVisitedInNeon(
+  id: string,
+  visitedIndices: number[],
+  connectionString = DEFAULT_NEON_CONNECTION_STRING
+): Promise<void> {
+  const sql = neon(connectionString);
+  await sql`
+    UPDATE smart_routing
+    SET visited_indices = ${visitedIndices}::integer[],
+        updated_at = NOW()
+    WHERE id = ${id}
+  `;
 }
