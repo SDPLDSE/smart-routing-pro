@@ -267,11 +267,6 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
                         <div>{vName}</div>
                         <div style={{ fontSize: 9.5, opacity: 0.85 }}>
                           {groups.length > 0 ? groups.join(', ') : 'Empty'}
-                          {m?.source === 'estimated' && cluster.length > 0
-                            ? ' · est'
-                            : m?.source === 'osrm-public' && cluster.length > 0
-                            ? ' · pub'
-                            : ''}
                         </div>
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700 }}>
