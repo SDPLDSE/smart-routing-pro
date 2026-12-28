@@ -1190,7 +1190,15 @@ function PlannerApp() {
         rawStoreCount={rawStoreCount}
         storeFileName={storeRawSheet?.fileName ?? ''}
         hasClusters={clusters.length > 0}
-        onOpenOptimizeModal={() => setOptimizeModalOpen(true)}
+        onOpenOptimizeModal={() => {
+          if (filteredLeapRows.length > 0) {
+            setVehicleSelectorOpen(true);
+          } else if (leapRows.length > 0) {
+            setLeapPreviewOpen(true);
+          } else {
+            setOptimizeModalOpen(true);
+          }
+        }}
         isDrawingLasso={isDrawingLasso}
         onToggleLasso={() => {
           setIsPickingDepot(false);
