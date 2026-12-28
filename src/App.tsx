@@ -11,6 +11,7 @@ import { SummaryPanel } from './components/SummaryPanel';
 import { TopBar } from './components/TopBar';
 import {
   GeneratePlanPayload,
+  getVehicleSelectionSignature,
   VehicleSelectorModal,
 } from './components/VehicleSelectorModal';
 import {
@@ -512,67 +513,66 @@ function PlannerApp() {
       allowedChannels: [...ALL_CHANNELS],
     }));
 
-    let rawClusters: StoreRecord[][];
+    const rawClusters: StoreRecord[][] = enabledSelections.map(() => []);
+    const claimedUids = new Set<string>();
 
-    if (payload.distributionMode === 'distribute') {
-      // Filter pool by selected DSEs (or Channel + associated DSEs) and distribute across ALL ticked vehicles
-      const dseSet = new Set(payload.poolSelectedDses);
-      const chSet = new Set(payload.poolSelectedChannels);
-      const poolStores = allValidStores.filter((st) => {
+    // Group enabled vehicles that share the exact same DSE/Channel selection
+    const groups = new Map<string, number[]>();
+    enabledSelections.forEach((sel, idx) => {
+      const sig = getVehicleSelectionSignature(sel);
+      const list = groups.get(sig) ?? [];
+      list.push(idx);
+      groups.set(sig, list);
+    });
+
+    groups.forEach((memberIndices) => {
+      const rep = enabledSelections[memberIndices[0]];
+      const dseSet = new Set(rep.selectedDses);
+      const chSet = new Set(rep.selectedChannels);
+      const groupStores: StoreRecord[] = [];
+
+      allValidStores.forEach((st) => {
+        if (claimedUids.has(st.uid)) return;
         const dKey = (st.dseCode || st.dseName || 'UNASSIGNED_DSE').trim();
         const cKey = (st.category || 'Other').trim();
-        return payload.poolMode === 'dse'
-          ? dseSet.has(dKey)
-          : chSet.has(cKey) && dseSet.has(dKey);
+        const match =
+          rep.mode === 'dse'
+            ? dseSet.has(dKey)
+            : chSet.has(cKey) && dseSet.has(dKey);
+        if (match) {
+          claimedUids.add(st.uid);
+          groupStores.push(st);
+        }
       });
 
-      if (poolStores.length === 0) {
-        showToast('No invoices matched the selected DSEs / Channels.');
-        return;
-      }
+      if (groupStores.length === 0) return;
 
-      if (payload.equalShare) {
-        rawClusters = clusterStoresEqualShare(
-          poolStores,
+      if (memberIndices.length === 1) {
+        rawClusters[memberIndices[0]] = groupStores;
+      } else if (payload.equalShare) {
+        const split = clusterStoresEqualShare(
+          groupStores,
           depotToUse,
-          enabledSelections.length
+          memberIndices.length
         );
+        memberIndices.forEach((vIdx, pos) => {
+          rawClusters[vIdx] = split[pos] ?? [];
+        });
       } else {
-        const balancedConfigs = configs.map((c) => ({
-          ...c,
+        const groupConfigs = memberIndices.map((vIdx) => ({
+          ...configs[vIdx],
           maxBills: DEFAULT_BILLS_PER_VEHICLE,
         }));
         const { clusters: distributed } = clusterStores(
-          poolStores,
+          groupStores,
           depotToUse,
-          balancedConfigs
+          groupConfigs
         );
-        rawClusters = distributed;
-      }
-    } else {
-      // Dedicated per-vehicle mode
-      const claimedUids = new Set<string>();
-      rawClusters = enabledSelections.map((sel) => {
-        const dseSet = new Set(sel.selectedDses);
-        const chSet = new Set(sel.selectedChannels);
-        const assigned: StoreRecord[] = [];
-
-        allValidStores.forEach((st) => {
-          if (claimedUids.has(st.uid)) return;
-          const dKey = (st.dseCode || st.dseName || 'UNASSIGNED_DSE').trim();
-          const cKey = (st.category || 'Other').trim();
-          const match =
-            sel.mode === 'dse'
-              ? dseSet.has(dKey)
-              : chSet.has(cKey) && dseSet.has(dKey);
-          if (match) {
-            claimedUids.add(st.uid);
-            assigned.push(st);
-          }
+        memberIndices.forEach((vIdx, pos) => {
+          rawClusters[vIdx] = distributed[pos] ?? [];
         });
-        return assigned;
-      });
-    }
+      }
+    });
 
     const routedCount = rawClusters.reduce((s, c) => s + c.length, 0);
     if (routedCount === 0) {

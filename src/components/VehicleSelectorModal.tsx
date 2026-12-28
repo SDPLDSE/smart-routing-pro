@@ -4,7 +4,6 @@ import {
   Layers,
   Plus,
   Rocket,
-  Share2,
   Square,
   Truck,
   Users,
@@ -19,12 +18,8 @@ import {
 import { formatCurrencyINR } from '../utils/geo';
 
 export interface GeneratePlanPayload {
-  distributionMode: 'distribute' | 'dedicated';
   equalShare: boolean;
   selections: VehicleSelection[];
-  poolMode: VehicleAssignMode;
-  poolSelectedDses: string[];
-  poolSelectedChannels: string[];
 }
 
 interface VehicleSelectorModalProps {
@@ -44,6 +39,15 @@ function createInitialVehicles(count: number, allDseKeys: string[]): VehicleSele
     selectedChannels: [],
     maxBills: DEFAULT_BILLS_PER_VEHICLE,
   }));
+}
+
+export function getVehicleSelectionSignature(v: VehicleSelection): string {
+  const dses = [...v.selectedDses].sort().join('|');
+  if (v.mode === 'channel') {
+    const chs = [...v.selectedChannels].sort().join('|');
+    return `ch:${chs}::dse:${dses}`;
+  }
+  return `dse:${dses}`;
 }
 
 export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
@@ -104,20 +108,15 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
     };
   }, [rows]);
 
-  const [distributionMode, setDistributionMode] = useState<'distribute' | 'dedicated'>('distribute');
   const [equalShare, setEqualShare] = useState<boolean>(false);
-  const [poolMode, setPoolMode] = useState<VehicleAssignMode>('dse');
-  const [poolDses, setPoolDses] = useState<string[]>(allDseKeys);
-  const [poolChannels, setPoolChannels] = useState<string[]>([]);
-
   const [vehicles, setVehicles] = useState<VehicleSelection[]>(() =>
     createInitialVehicles(DEFAULT_VEHICLE_COUNT, allDseKeys)
   );
-  const [focusedIdx, setFocusedIdx] = useState<number>(0);
+  // Which vehicle indices are currently targeted by the right-hand DSE/Channel picker
+  // Default: all initially ticked vehicles (V1, V2, V3) so user can edit together or click a single vehicle
+  const [targetIndices, setTargetIndices] = useState<number[]>([0, 1, 2]);
 
   useEffect(() => {
-    setPoolDses(allDseKeys);
-    setPoolChannels([]);
     setVehicles((prev) =>
       prev.map((v) => ({
         ...v,
@@ -127,38 +126,46 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
     );
   }, [allDseKeys]);
 
-  const poolMatched = useMemo(() => {
-    const dseSet = new Set(poolDses);
-    const chSet = new Set(poolChannels);
-    const matched = rows.filter((r) => {
-      const dKey = (r.dseCode || r.dseName || 'UNASSIGNED_DSE').trim();
-      const cKey = (r.channel || 'Other').trim();
-      return poolMode === 'dse' ? dseSet.has(dKey) : chSet.has(cKey) && dseSet.has(dKey);
-    });
-    const totalAmt = matched.reduce((s, r) => s + r.invoiceAmt, 0);
-    return { count: matched.length, amt: totalAmt };
-  }, [rows, poolMode, poolDses, poolChannels]);
-
-  const dedicatedStats = useMemo(() => {
+  // Compute per-vehicle estimated bills & amount with automatic group splitting
+  const unifiedStats = useMemo(() => {
     const claimedRowUids = new Set<string>();
-    const perVehicle = vehicles.map((v) => {
-      if (!v.enabled) return { bills: 0, amt: 0 };
-      const dseSet = new Set(v.selectedDses);
-      const chSet = new Set(v.selectedChannels);
-      let bills = 0;
-      let amt = 0;
+    const perVehicle = vehicles.map(() => ({ bills: 0, amt: 0, sharedWith: 1 }));
+
+    const groups = new Map<string, number[]>();
+    vehicles.forEach((v, idx) => {
+      if (!v.enabled) return;
+      const sig = getVehicleSelectionSignature(v);
+      const list = groups.get(sig) ?? [];
+      list.push(idx);
+      groups.set(sig, list);
+    });
+
+    groups.forEach((memberIndices) => {
+      const rep = vehicles[memberIndices[0]];
+      const dseSet = new Set(rep.selectedDses);
+      const chSet = new Set(rep.selectedChannels);
+      let groupBills = 0;
+      let groupAmt = 0;
+
       rows.forEach((r) => {
+        if (claimedRowUids.has(r.uid)) return;
         const dKey = (r.dseCode || r.dseName || 'UNASSIGNED_DSE').trim();
         const cKey = (r.channel || 'Other').trim();
         const match =
-          v.mode === 'dse' ? dseSet.has(dKey) : chSet.has(cKey) && dseSet.has(dKey);
-        if (match && !claimedRowUids.has(r.uid)) {
+          rep.mode === 'dse' ? dseSet.has(dKey) : chSet.has(cKey) && dseSet.has(dKey);
+        if (match) {
           claimedRowUids.add(r.uid);
-          bills += 1;
-          amt += r.invoiceAmt;
+          groupBills += 1;
+          groupAmt += r.invoiceAmt;
         }
       });
-      return { bills, amt };
+
+      const k = memberIndices.length;
+      memberIndices.forEach((vIdx, pos) => {
+        const shareBills = Math.floor(groupBills / k) + (pos < groupBills % k ? 1 : 0);
+        const shareAmt = k > 0 ? Math.round(groupAmt / k) : 0;
+        perVehicle[vIdx] = { bills: shareBills, amt: shareAmt, sharedWith: k };
+      });
     });
 
     return {
@@ -170,35 +177,59 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
 
   if (!open) return null;
 
-  const enabledVehicles = vehicles.filter((v) => v.enabled);
-  const enabledCount = enabledVehicles.length;
-  const focusedVehicle = vehicles[focusedIdx] ?? vehicles[0];
-
-  const activeMode = distributionMode === 'distribute' ? poolMode : focusedVehicle.mode;
-  const activeDses = distributionMode === 'distribute' ? poolDses : focusedVehicle.selectedDses;
-  const activeChannels =
-    distributionMode === 'distribute' ? poolChannels : focusedVehicle.selectedChannels;
+  const enabledCount = vehicles.filter((v) => v.enabled).length;
+  const primaryIdx = targetIndices[0] ?? 0;
+  const primaryVehicle = vehicles[primaryIdx] ?? vehicles[0];
+  const activeMode = primaryVehicle.mode;
+  const activeDses = primaryVehicle.selectedDses;
+  const activeChannels = primaryVehicle.selectedChannels;
 
   const updateVehicle = (idx: number, patch: Partial<VehicleSelection>) => {
     setVehicles((prev) => prev.map((v, i) => (i === idx ? { ...v, ...patch } : v)));
   };
 
-  const toggleVehicleEnabled = (idx: number) => {
+  const updateTargetedVehicles = (patchFn: (v: VehicleSelection) => Partial<VehicleSelection>) => {
+    const targetSet = new Set(targetIndices);
     setVehicles((prev) =>
-      prev.map((v, i) => (i === idx ? { ...v, enabled: !v.enabled } : v))
+      prev.map((v, i) => (targetSet.has(i) ? { ...v, enabled: true, ...patchFn(v) } : v))
     );
-    setFocusedIdx(idx);
+  };
+
+  const handleCardClick = (idx: number, e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      setTargetIndices((prev) => {
+        const exists = prev.includes(idx);
+        if (exists) {
+          const next = prev.filter((i) => i !== idx);
+          return next.length > 0 ? next : [idx];
+        }
+        return [...prev, idx].sort((a, b) => a - b);
+      });
+    } else {
+      setTargetIndices([idx]);
+    }
+  };
+
+  const toggleVehicleEnabled = (idx: number) => {
+    const willEnable = !vehicles[idx].enabled;
+    updateVehicle(idx, { enabled: willEnable });
+    if (willEnable) {
+      setTargetIndices([idx]);
+    }
+  };
+
+  const selectAllTickedTargets = () => {
+    const ticked = vehicles
+      .map((v, i) => (v.enabled ? i : -1))
+      .filter((i) => i !== -1);
+    if (ticked.length > 0) setTargetIndices(ticked);
   };
 
   const switchAssignMode = (mode: VehicleAssignMode) => {
-    if (distributionMode === 'distribute') {
-      setPoolMode(mode);
-      if (mode === 'dse' && poolDses.length === 0) {
-        setPoolDses([...allDseKeys]);
-      }
-    } else {
-      updateVehicle(focusedIdx, { mode });
-    }
+    updateTargetedVehicles((v) => ({
+      mode,
+      selectedDses: mode === 'dse' && v.selectedDses.length === 0 ? [...allDseKeys] : v.selectedDses,
+    }));
   };
 
   const toggleDse = (dseKey: string) => {
@@ -206,22 +237,15 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
     if (cur.has(dseKey)) cur.delete(dseKey);
     else cur.add(dseKey);
     const next = Array.from(cur);
-
-    if (distributionMode === 'distribute') {
-      setPoolDses(next);
-    } else {
-      updateVehicle(focusedIdx, { enabled: true, selectedDses: next });
-    }
+    updateTargetedVehicles(() => ({ selectedDses: next }));
   };
 
   const selectAllDses = () => {
-    if (distributionMode === 'distribute') setPoolDses([...allDseKeys]);
-    else updateVehicle(focusedIdx, { enabled: true, selectedDses: [...allDseKeys] });
+    updateTargetedVehicles(() => ({ selectedDses: [...allDseKeys] }));
   };
 
   const clearAllDses = () => {
-    if (distributionMode === 'distribute') setPoolDses([]);
-    else updateVehicle(focusedIdx, { selectedDses: [] });
+    updateTargetedVehicles(() => ({ selectedDses: [] }));
   };
 
   const toggleChannel = (chName: string) => {
@@ -248,27 +272,20 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
 
     const nextCh = Array.from(curCh);
     const nextDse = Array.from(curDses);
-
-    if (distributionMode === 'distribute') {
-      setPoolMode('channel');
-      setPoolChannels(nextCh);
-      setPoolDses(nextDse);
-    } else {
-      updateVehicle(focusedIdx, {
-        enabled: true,
-        mode: 'channel',
-        selectedChannels: nextCh,
-        selectedDses: nextDse,
-      });
-    }
+    updateTargetedVehicles(() => ({
+      mode: 'channel',
+      selectedChannels: nextCh,
+      selectedDses: nextDse,
+    }));
   };
 
   const addVehicle = () => {
+    const newIdx = vehicles.length;
     setVehicles((prev) => [
       ...prev,
       {
-        id: `v_${prev.length + 1}`,
-        name: `V${prev.length + 1}`,
+        id: `v_${newIdx + 1}`,
+        name: `V${newIdx + 1}`,
         enabled: true,
         mode: 'dse',
         selectedDses: [...allDseKeys],
@@ -276,28 +293,20 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
         maxBills: DEFAULT_BILLS_PER_VEHICLE,
       },
     ]);
-    setFocusedIdx(vehicles.length);
+    setTargetIndices([newIdx]);
   };
 
   const quickTickRange = (count: number) => {
     setVehicles((prev) => prev.map((v, i) => ({ ...v, enabled: i < count })));
+    if (count > 0) {
+      setTargetIndices(Array.from({ length: count }, (_, i) => i));
+    }
   };
 
-  const assignedBillsTotal =
-    distributionMode === 'distribute' ? poolMatched.count : dedicatedStats.totalAssigned;
-  const unassignedTotal = rows.length - assignedBillsTotal;
+  const assignedBillsTotal = unifiedStats.totalAssigned;
+  const unassignedTotal = unifiedStats.unassigned;
   const canGenerate = enabledCount > 0 && assignedBillsTotal > 0;
-
-  const triggerGenerate = () => {
-    onGeneratePlan({
-      distributionMode,
-      equalShare,
-      selections: vehicles,
-      poolMode,
-      poolSelectedDses: poolDses,
-      poolSelectedChannels: poolChannels,
-    });
-  };
+  const targetNames = targetIndices.map((i) => vehicles[i]?.name).filter(Boolean).join(', ');
 
   return (
     <div className="modal-backdrop">
@@ -307,10 +316,10 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
             <Truck size={18} color="#38bdf8" />
             <div>
               <h2 style={{ margin: 0, fontSize: 15 }}>
-                Vehicle Selection & DSE / Channel Assignment (20 Vehicles Default)
+                Vehicle Selection & DSE / Channel Assignment
               </h2>
               <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                All DSEs are ticked by default · Tick multiple vehicles (V1–V20) to distribute routes across them, then click Generate Plan.
+                Click a vehicle (or Ctrl+Click multiple) and tick DSEs/Channels. Vehicles with the same selection split bills automatically; others keep their own.
               </div>
             </div>
           </div>
@@ -319,7 +328,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
             <button
               className="btn btn-emerald"
               disabled={!canGenerate}
-              onClick={triggerGenerate}
+              onClick={() => onGeneratePlan({ equalShare, selections: vehicles })}
               title="Optimize routes and launch map"
             >
               <Rocket size={15} /> Generate Plan ({assignedBillsTotal} bills → {enabledCount} veh)
@@ -344,23 +353,6 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
             >
               <strong>{unassignedTotal}</strong> Excluded
             </span>
-
-            <div className="vsel-mode-pills" title="Choose how ticked vehicles receive stores">
-              <button
-                type="button"
-                className={distributionMode === 'distribute' ? 'active' : ''}
-                onClick={() => setDistributionMode('distribute')}
-              >
-                <Share2 size={11} /> Distribute Across Ticked Vehicles
-              </button>
-              <button
-                type="button"
-                className={distributionMode === 'dedicated' ? 'active' : ''}
-                onClick={() => setDistributionMode('dedicated')}
-              >
-                Per-Vehicle Dedicated
-              </button>
-            </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -385,30 +377,19 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
         <div className="vsel-grid">
           <div className="vsel-vehicles">
             {vehicles.map((v, idx) => {
-              const isFocused = idx === focusedIdx;
-              const estBills =
-                distributionMode === 'distribute'
-                  ? v.enabled && enabledCount > 0
-                    ? Math.round(poolMatched.count / enabledCount)
-                    : 0
-                  : dedicatedStats.perVehicle[idx].bills;
-              const estAmt =
-                distributionMode === 'distribute'
-                  ? v.enabled && enabledCount > 0
-                    ? Math.round(poolMatched.amt / enabledCount)
-                    : 0
-                  : dedicatedStats.perVehicle[idx].amt;
+              const isFocused = targetIndices.includes(idx);
+              const stat = unifiedStats.perVehicle[idx];
+              const estBills = stat.bills;
+              const estAmt = stat.amt;
 
               return (
                 <div
                   key={v.id}
                   className={`vsel-vcard ${v.enabled ? 'enabled' : ''} ${
-                    distributionMode === 'dedicated' && isFocused ? 'focused' : ''
+                    isFocused ? 'focused' : ''
                   }`}
-                  onClick={() => {
-                    if (distributionMode === 'distribute') toggleVehicleEnabled(idx);
-                    else setFocusedIdx(idx);
-                  }}
+                  onClick={(e) => handleCardClick(idx, e)}
+                  title="Click to edit this vehicle, or Ctrl+Click to edit multiple vehicles together"
                 >
                   <div className="vsel-vcard-top">
                     <button
@@ -435,38 +416,32 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
                       onChange={(e) => updateVehicle(idx, { name: e.target.value })}
                     />
 
-                    {distributionMode === 'dedicated' && (
-                      <div className="vsel-mode-pills" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className={v.mode === 'dse' ? 'active' : ''}
-                          onClick={() => updateVehicle(idx, { mode: 'dse' })}
-                        >
-                          DSE
-                        </button>
-                        <button
-                          type="button"
-                          className={v.mode === 'channel' ? 'active' : ''}
-                          onClick={() => updateVehicle(idx, { mode: 'channel' })}
-                        >
-                          Ch
-                        </button>
-                      </div>
+                    {stat.sharedWith > 1 && v.enabled && (
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          padding: '2px 6px',
+                          borderRadius: 999,
+                          background: 'rgba(56, 189, 248, 0.16)',
+                          color: '#0284c7',
+                        }}
+                      >
+                        Split ÷{stat.sharedWith}
+                      </span>
                     )}
                   </div>
 
                   <div className="vsel-vcard-meta">
                     <span>
-                      {distributionMode === 'distribute'
-                        ? v.enabled
-                          ? 'Shared Fleet Pool'
-                          : 'Not selected'
+                      {!v.enabled
+                        ? 'Not selected'
                         : v.mode === 'channel'
                         ? `${v.selectedChannels.length} Ch · ${v.selectedDses.length} DSE`
                         : `${v.selectedDses.length} DSE(s)`}
                     </span>
                     <span style={{ color: estBills > 0 ? 'var(--emerald)' : '#64748b', fontWeight: 700 }}>
-                      {distributionMode === 'distribute' && v.enabled ? `~${estBills}` : estBills} bills · ₹
+                      {stat.sharedWith > 1 && v.enabled ? `~${estBills}` : estBills} bills · ₹
                       {formatCurrencyINR(estAmt)}
                     </span>
                   </div>
@@ -479,42 +454,41 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
             <div className="vsel-picker-head">
               <div>
                 <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)' }}>
-                  {distributionMode === 'distribute' ? (
-                    <>
-                      Distributing across{' '}
-                      <span style={{ color: '#38bdf8' }}>
-                        {enabledCount} Ticked Vehicle{enabledCount === 1 ? '' : 's'}
-                      </span>{' '}
-                      ({enabledVehicles.map((v) => v.name).join(', ') || 'None'})
-                    </>
-                  ) : (
-                    <>
-                      Configuring Vehicle:{' '}
-                      <span style={{ color: '#38bdf8' }}>{focusedVehicle.name}</span>
-                    </>
-                  )}
+                  Assigning to:{' '}
+                  <span style={{ color: '#0284c7' }}>{targetNames || 'None'}</span>
                 </div>
                 <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
                   {activeMode === 'channel'
-                    ? 'Channel-Wise: Tick channels below — associated DSEs auto-tick underneath so you can untick overlapping DSEs.'
-                    : 'DSE-Wise: All DSEs are ticked by default. Untick any DSE you want to exclude.'}
+                    ? 'Channel-Wise: Tick channels below — associated DSEs auto-tick underneath.'
+                    : 'DSE-Wise: Tick the DSEs for the selected vehicle(s). Click another vehicle (e.g. V3) to assign different DSEs.'}
                 </div>
               </div>
-              <div className="vsel-mode-pills">
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className={activeMode === 'dse' ? 'active' : ''}
-                  onClick={() => switchAssignMode('dse')}
+                  className="btn btn-sm btn-ghost"
+                  onClick={selectAllTickedTargets}
+                  title="Edit all ticked vehicles together"
                 >
-                  <Users size={12} /> DSE-Wise
+                  Select All Ticked ({enabledCount})
                 </button>
-                <button
-                  type="button"
-                  className={activeMode === 'channel' ? 'active' : ''}
-                  onClick={() => switchAssignMode('channel')}
-                >
-                  <Layers size={12} /> Channel-Wise
-                </button>
+                <div className="vsel-mode-pills">
+                  <button
+                    type="button"
+                    className={activeMode === 'dse' ? 'active' : ''}
+                    onClick={() => switchAssignMode('dse')}
+                  >
+                    <Users size={12} /> DSE-Wise
+                  </button>
+                  <button
+                    type="button"
+                    className={activeMode === 'channel' ? 'active' : ''}
+                    onClick={() => switchAssignMode('channel')}
+                  >
+                    <Layers size={12} /> Channel-Wise
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -621,7 +595,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
               cursor: 'pointer',
               fontWeight: 600,
             }}
-            title="Divides stores equally across ticked vehicles without territory scattering"
+            title="Divides stores equally across vehicles sharing the same selection"
           >
             <input
               type="checkbox"
@@ -638,7 +612,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
             <button
               className="btn btn-emerald"
               disabled={!canGenerate}
-              onClick={triggerGenerate}
+              onClick={() => onGeneratePlan({ equalShare, selections: vehicles })}
             >
               <Rocket size={15} /> Generate Plan & Map Routes →
             </button>
