@@ -319,7 +319,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
                 Vehicle Selection & DSE / Channel Assignment
               </h2>
               <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                Click a vehicle (or Ctrl+Click multiple) and tick DSEs/Channels. Vehicles with the same selection split bills automatically; others keep their own.
+                Tick vehicles on the left, pick which vehicle(s) to edit below, then tick their DSEs or Channels. Vehicles with the same selection split bills automatically.
               </div>
             </div>
           </div>
@@ -451,28 +451,20 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
           </div>
 
           <div className="vsel-picker">
-            <div className="vsel-picker-head">
-              <div>
-                <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)' }}>
-                  Assigning to:{' '}
-                  <span style={{ color: '#0284c7' }}>{targetNames || 'None'}</span>
+            <div className="vsel-picker-head" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: 'var(--text-main)' }}>
+                    Assigning to:{' '}
+                    <span style={{ color: '#0284c7' }}>{targetNames || 'None'}</span>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                    {activeMode === 'channel'
+                      ? 'Channel-Wise: Tick channels below — associated DSEs auto-tick underneath.'
+                      : 'DSE-Wise: Click vehicle pills below to select 1 or more vehicles, then tick their DSEs.'}
+                  </div>
                 </div>
-                <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
-                  {activeMode === 'channel'
-                    ? 'Channel-Wise: Tick channels below — associated DSEs auto-tick underneath.'
-                    : 'DSE-Wise: Tick the DSEs for the selected vehicle(s). Click another vehicle (e.g. V3) to assign different DSEs.'}
-                </div>
-              </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  onClick={selectAllTickedTargets}
-                  title="Edit all ticked vehicles together"
-                >
-                  Select All Ticked ({enabledCount})
-                </button>
                 <div className="vsel-mode-pills">
                   <button
                     type="button"
@@ -487,6 +479,65 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
                     onClick={() => switchAssignMode('channel')}
                   >
                     <Layers size={12} /> Channel-Wise
+                  </button>
+                </div>
+              </div>
+
+              {/* Plain-click Vehicle Target Pills (no Ctrl key needed) */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'var(--bg-card)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginRight: 2 }}>
+                  Edit Vehicles:
+                </span>
+                {vehicles.map((v, idx) => {
+                  if (!v.enabled) return null;
+                  const isSelected = targetIndices.includes(idx);
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => {
+                        setTargetIndices((prev) =>
+                          prev.includes(idx)
+                            ? prev.filter((i) => i !== idx)
+                            : [...prev, idx].sort((a, b) => a - b)
+                        );
+                      }}
+                      style={{
+                        border: isSelected ? '1.5px solid #0284c7' : '1px solid var(--border)',
+                        background: isSelected ? '#0284c7' : 'transparent',
+                        color: isSelected ? '#ffffff' : 'var(--text-main)',
+                        borderRadius: 999,
+                        padding: '3px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {v.name}
+                    </button>
+                  );
+                })}
+                <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+                  <button type="button" className="efp-link" onClick={selectAllTickedTargets}>
+                    All ({enabledCount})
+                  </button>
+                  <button
+                    type="button"
+                    className="efp-link"
+                    onClick={() => setTargetIndices([])}
+                  >
+                    Clear
                   </button>
                 </div>
               </div>
