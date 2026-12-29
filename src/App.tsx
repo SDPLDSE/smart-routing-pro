@@ -951,6 +951,109 @@ function PlannerApp() {
     await redistributeWithinLockedGroups(false);
   };
 
+  // ── Delete One or Multiple Vehicles (redistributes stores within locked group) ──
+  const handleDeleteVehicles = async (indicesToDelete: number[]) => {
+    const depotToUse = activeDepot ?? currentBranch;
+    if (!depotToUse || clusters.length === 0) return;
+
+    const deleteSet = new Set(indicesToDelete);
+    if (deleteSet.size === 0) return;
+    if (clusters.length - deleteSet.size < 1) {
+      showToast('At least 1 vehicle must remain.');
+      return;
+    }
+
+    const groups = new Map<string, number[]>();
+    clusters.forEach((_, vIdx) => {
+      const key = lockedGroupKeys[vIdx] || 'default';
+      const list = groups.get(key) ?? [];
+      list.push(vIdx);
+      groups.set(key, list);
+    });
+
+    const workingClusters = clusters.map((c) => [...c]);
+    const orphanedToDeleted: Array<{ store: StoreRecord; originalVehicleIdx: number; deletedAt: number }> = [];
+    const affectedOldIndices = new Set<number>();
+
+    groups.forEach((memberIndices) => {
+      const deletedInGroup = memberIndices.filter((i) => deleteSet.has(i));
+      const remainingInGroup = memberIndices.filter((i) => !deleteSet.has(i));
+      if (deletedInGroup.length === 0) return;
+
+      const deletedStoresInGroup = deletedInGroup.flatMap((i) => workingClusters[i] ?? []);
+      if (deletedStoresInGroup.length === 0) return;
+
+      if (remainingInGroup.length === 0) {
+        deletedInGroup.forEach((i) => {
+          (workingClusters[i] ?? []).forEach((st) => {
+            orphanedToDeleted.push({ store: st, originalVehicleIdx: 0, deletedAt: Date.now() });
+          });
+        });
+      } else if (remainingInGroup.length === 1) {
+        const targetIdx = remainingInGroup[0];
+        workingClusters[targetIdx] = [...workingClusters[targetIdx], ...deletedStoresInGroup];
+        affectedOldIndices.add(targetIdx);
+      } else {
+        const combinedStores = [
+          ...remainingInGroup.flatMap((i) => workingClusters[i] ?? []),
+          ...deletedStoresInGroup,
+        ];
+        const groupConfigs = remainingInGroup.map((vIdx) => ({
+          ...vehicleConfigs[vIdx],
+          maxBills: Math.max(
+            DEFAULT_BILLS_PER_VEHICLE,
+            Math.ceil(combinedStores.length / remainingInGroup.length) + 2
+          ),
+        }));
+        const { clusters: redistributed } = clusterStores(combinedStores, depotToUse, groupConfigs);
+        remainingInGroup.forEach((vIdx, pos) => {
+          workingClusters[vIdx] = redistributed[pos] ?? [];
+          affectedOldIndices.add(vIdx);
+        });
+      }
+    });
+
+    const keepIndices = clusters.map((_, i) => i).filter((i) => !deleteSet.has(i));
+    const nextClusters = keepIndices.map((i) => workingClusters[i]);
+    const nextConfigs = keepIndices.map((i) => vehicleConfigs[i]);
+    const nextColors = keepIndices.map((i) => vehicleColors[i]);
+    const nextVisibility = keepIndices.map((i) => vehicleVisibility[i]);
+    const nextGeometries = keepIndices.map((i) => vehicleGeometries[i]);
+    const nextMetrics = keepIndices.map((i) => vehicleMetrics[i]);
+    const nextLockedKeys = keepIndices.map((i) => lockedGroupKeys[i] || 'default');
+
+    const newAffectedIndices = keepIndices
+      .map((oldIdx, newIdx) => (affectedOldIndices.has(oldIdx) ? newIdx : -1))
+      .filter((i) => i >= 0);
+
+    if (orphanedToDeleted.length > 0) {
+      setDeletedStores((prev) => [...prev, ...orphanedToDeleted]);
+    }
+    setClusters(nextClusters);
+    setVehicleConfigs(nextConfigs);
+    setVehicleColors(nextColors);
+    setVehicleVisibility(nextVisibility);
+    setVehicleGeometries(nextGeometries);
+    setVehicleMetrics(nextMetrics);
+    setLockedGroupKeys(nextLockedKeys);
+    setHoveredVehicleIdx(null);
+
+    if (newAffectedIndices.length > 0) {
+      await refreshVehicles(newAffectedIndices, nextClusters, depotToUse, true, osrmSettings);
+    }
+
+    const removedNames = indicesToDelete
+      .map((i) => vehicleConfigs[i]?.name ?? `V${i + 1}`)
+      .join(', ');
+    if (orphanedToDeleted.length > 0) {
+      showToast(
+        `Removed ${removedNames}. ${orphanedToDeleted.length} store(s) moved to Deleted Stores (no remaining locked vehicle in group).`
+      );
+    } else {
+      showToast(`Removed ${removedNames} and redistributed stores into remaining locked vehicles.`);
+    }
+  };
+
   // ── Ctrl+Click Multi-Store Selection Handlers ──
   const handleToggleSelectStore = useCallback((uid: string) => {
     setSelectedStoreUids((prev) =>
@@ -1320,6 +1423,7 @@ function PlannerApp() {
         onMoveStop={handleMoveStop}
         onReassignSingleStore={handleOpenTransferSingle}
         onDeleteStore={handleDeleteStore}
+        onDeleteVehicles={handleDeleteVehicles}
         depot={activeDepot}
         flagThreshold={flagThreshold}
         customerTotals={customerTotals}

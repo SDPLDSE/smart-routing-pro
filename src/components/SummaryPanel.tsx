@@ -36,6 +36,7 @@ interface SummaryPanelProps {
   onMoveStop: (vIdx: number, sIdx: number, dir: -1 | 1) => void;
   onReassignSingleStore: (vIdx: number, sIdx: number) => void;
   onDeleteStore: (vIdx: number, sIdx: number) => void;
+  onDeleteVehicles: (indices: number[]) => void;
   depot: BranchDepot | null;
   flagThreshold: number;
   customerTotals: Record<string, number>;
@@ -58,6 +59,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   onMoveStop,
   onReassignSingleStore,
   onDeleteStore,
+  onDeleteVehicles,
   depot,
   flagThreshold,
   customerTotals,
@@ -65,6 +67,8 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
   const [tab, setTab] = useState<'summary' | 'stops'>('summary');
   const [selectedStopVehicle, setSelectedStopVehicle] = useState<number>(0);
   const [panelSize, setPanelSize] = useState<'sm' | 'md' | 'lg'>('md');
+  const [deleteMode, setDeleteMode] = useState(false);
+  const [selectedToDelete, setSelectedToDelete] = useState<number[]>([]);
   const captureRef = useRef<HTMLDivElement>(null);
 
   const panelWidth = panelSize === 'sm' ? 310 : panelSize === 'lg' ? 450 : 365;
@@ -123,6 +127,19 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
               </button>
             ))}
           </div>
+          {clusters.length > 1 && (
+            <button
+              className="btn-icon"
+              onClick={() => {
+                setDeleteMode((d) => !d);
+                setSelectedToDelete([]);
+              }}
+              title={deleteMode ? 'Cancel Multi-Vehicle Delete' : 'Select Multiple Vehicles to Delete'}
+              style={deleteMode ? { color: '#ef4444' } : undefined}
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
           {clusters.length > 0 && (
             <button
               className="btn-icon"
@@ -198,21 +215,75 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
             routes.
           </div>
         ) : tab === 'summary' ? (
-          <div ref={captureRef} className="table-wrap" style={{ flex: '0 1 auto', overflowX: 'hidden' }}>
-            <table
-              className="data-table"
-              style={{ tableLayout: 'fixed', width: '100%', fontVariantNumeric: 'tabular-nums' }}
-            >
-              <thead>
-                <tr>
-                  <th style={{ textAlign: 'center', width: 24 }}>
-                    <input
-                      type="checkbox"
-                      checked={allVisible}
-                      onChange={(e) => onToggleAllVisibility(e.target.checked)}
-                      style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
-                    />
-                  </th>
+          <>
+            {deleteMode && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  padding: '6px 8px',
+                  marginBottom: 6,
+                  borderRadius: 8,
+                  background: 'rgba(239, 68, 68, 0.1)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  fontSize: 11,
+                }}
+              >
+                <span style={{ color: '#dc2626', fontWeight: 700 }}>
+                  Tick vehicles to delete ({selectedToDelete.length} selected)
+                </span>
+                <div style={{ display: 'flex', gap: 5 }}>
+                  <button
+                    type="button"
+                    className="btn btn-rose btn-sm"
+                    disabled={
+                      selectedToDelete.length === 0 ||
+                      selectedToDelete.length >= clusters.length
+                    }
+                    onClick={() => {
+                      onDeleteVehicles(selectedToDelete);
+                      setSelectedToDelete([]);
+                      setDeleteMode(false);
+                    }}
+                    style={{ padding: '3px 8px', fontSize: 10.5 }}
+                  >
+                    Delete ({selectedToDelete.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setSelectedToDelete([]);
+                      setDeleteMode(false);
+                    }}
+                    style={{ padding: '3px 8px', fontSize: 10.5 }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+            <div ref={captureRef} className="table-wrap" style={{ flex: '0 1 auto', overflowX: 'hidden' }}>
+              <table
+                className="data-table"
+                style={{ tableLayout: 'fixed', width: '100%', fontVariantNumeric: 'tabular-nums' }}
+              >
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'center', width: 24 }}>
+                      {deleteMode ? (
+                        <span title="Select to delete">🗑</span>
+                      ) : (
+                        <input
+                          type="checkbox"
+                          checked={allVisible}
+                          onChange={(e) => onToggleAllVisibility(e.target.checked)}
+                          style={{ accentColor: 'var(--accent)', cursor: 'pointer' }}
+                        />
+                      )}
+                    </th>
                   <th style={{ width: '15%' }}>Veh</th>
                   <th style={{ textAlign: 'right', width: '10%' }}>Bills</th>
                   <th style={{ textAlign: 'right', width: '25%' }}>Amt</th>
@@ -256,12 +327,27 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
                         style={{ textAlign: 'center' }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <input
-                          type="checkbox"
-                          checked={isVis}
-                          onChange={(e) => onToggleVehicleVisibility(idx, e.target.checked)}
-                          style={{ cursor: 'pointer' }}
-                        />
+                        {deleteMode ? (
+                          <input
+                            type="checkbox"
+                            checked={selectedToDelete.includes(idx)}
+                            onChange={(e) => {
+                              setSelectedToDelete((prev) =>
+                                e.target.checked
+                                  ? [...prev, idx]
+                                  : prev.filter((i) => i !== idx)
+                              );
+                            }}
+                            style={{ accentColor: '#ef4444', cursor: 'pointer' }}
+                          />
+                        ) : (
+                          <input
+                            type="checkbox"
+                            checked={isVis}
+                            onChange={(e) => onToggleVehicleVisibility(idx, e.target.checked)}
+                            style={{ cursor: 'pointer' }}
+                          />
+                        )}
                       </td>
                       <td style={{ fontWeight: 700 }}>
                         <div>{vName}</div>
@@ -286,30 +372,50 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
                         style={{ textAlign: 'center' }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          style={{
-                            border: 'none',
-                            borderRadius: 6,
-                            padding: '4px 7px',
-                            background:
-                              textColor === '#0f172a'
-                                ? 'rgba(15,23,42,0.88)'
-                                : 'rgba(255,255,255,0.92)',
-                            color: textColor === '#0f172a' ? '#fff' : '#0f172a',
-                            fontWeight: 700,
-                            fontSize: 10,
-                            cursor: cluster.length > 0 ? 'pointer' : 'not-allowed',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 3,
-                            opacity: cluster.length > 0 ? 1 : 0.45,
-                          }}
-                          disabled={cluster.length === 0}
-                          onClick={() => onOpenDriverShare(idx)}
-                          title="Generate Serverless Driver Link & QR Code"
-                        >
-                          <QrCode size={11} /> Go
-                        </button>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                          <button
+                            style={{
+                              border: 'none',
+                              borderRadius: 6,
+                              padding: '4px 6px',
+                              background:
+                                textColor === '#0f172a'
+                                  ? 'rgba(15,23,42,0.88)'
+                                  : 'rgba(255,255,255,0.92)',
+                              color: textColor === '#0f172a' ? '#fff' : '#0f172a',
+                              fontWeight: 700,
+                              fontSize: 10,
+                              cursor: cluster.length > 0 ? 'pointer' : 'not-allowed',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 2,
+                              opacity: cluster.length > 0 ? 1 : 0.45,
+                            }}
+                            disabled={cluster.length === 0}
+                            onClick={() => onOpenDriverShare(idx)}
+                            title="Generate Driver Link & QR Code"
+                          >
+                            <QrCode size={10} /> Go
+                          </button>
+                          {clusters.length > 1 && !deleteMode && (
+                            <button
+                              style={{
+                                border: 'none',
+                                borderRadius: 5,
+                                padding: '4px 5px',
+                                background: 'rgba(220, 38, 38, 0.85)',
+                                color: '#fff',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                              }}
+                              onClick={() => onDeleteVehicles([idx])}
+                              title={`Delete ${vName} & redistribute stores into locked group`}
+                            >
+                              <Trash2 size={10} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -334,6 +440,7 @@ export const SummaryPanel: React.FC<SummaryPanelProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minHeight: 0 }}>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
