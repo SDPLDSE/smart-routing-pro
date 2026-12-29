@@ -33,7 +33,7 @@ function createInitialVehicles(count: number, allDseKeys: string[]): VehicleSele
   return Array.from({ length: count }, (_, i) => ({
     id: `v_${i + 1}`,
     name: `V${i + 1}`,
-    enabled: i < 3, // V1, V2, V3 ticked by default
+    enabled: false,
     mode: 'dse',
     selectedDses: [...allDseKeys],
     selectedChannels: [],
@@ -112,9 +112,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
   const [vehicles, setVehicles] = useState<VehicleSelection[]>(() =>
     createInitialVehicles(DEFAULT_VEHICLE_COUNT, allDseKeys)
   );
-  // Which vehicle indices are currently targeted by the right-hand DSE/Channel picker
-  // Default: all initially ticked vehicles (V1, V2, V3) so user can edit together or click a single vehicle
-  const [targetIndices, setTargetIndices] = useState<number[]>([0, 1, 2]);
+  const [targetIndices, setTargetIndices] = useState<number[]>([]);
 
   useEffect(() => {
     setVehicles((prev) =>

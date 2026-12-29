@@ -136,6 +136,7 @@ function PlannerApp() {
   const [leapNeonStatus, setLeapNeonStatus] = useState('');
   const [filteredLeapRows, setFilteredLeapRows] = useState<EnhancedLeapRow[]>([]);
   const [vehicleSelectorOpen, setVehicleSelectorOpen] = useState(false);
+  const [lockedGroupKeys, setLockedGroupKeys] = useState<string[]>([]);
 
   // ── Visual Map State ──
   const [darkMode, setDarkMode] = useState<boolean>(() =>
@@ -582,6 +583,7 @@ function PlannerApp() {
 
     setVehicleSelectorOpen(false);
     setDeletedStores([]);
+    setLockedGroupKeys(enabledSelections.map((sel) => getVehicleSelectionSignature(sel)));
     setVehicleConfigs(configs);
     setActiveDepot(depotToUse);
     setRawStoreCount(routedCount);
@@ -877,24 +879,76 @@ function PlannerApp() {
         source: 'estimated',
       },
     ]);
+    setLockedGroupKeys((prev) => [...prev, `added_${Date.now()}`]);
     showToast(`Added ${name}. Transfer stores via Polygon Lasso or marker popup.`);
   };
 
-  // ── Recalculate All Round-Trips (restores Normal Planning) ──
+  // ── Shared Helper: Re-optimize / Equal-Share strictly within each locked DSE/Channel group ──
+  const redistributeWithinLockedGroups = async (equalShareMode: boolean) => {
+    const depotToUse = activeDepot ?? currentBranch;
+    if (!depotToUse || clusters.length === 0) return;
+    const totalCount = clusters.reduce((s, c) => s + c.length, 0);
+    if (totalCount === 0) return;
+
+    const groups = new Map<string, number[]>();
+    clusters.forEach((_, vIdx) => {
+      const key = lockedGroupKeys[vIdx] || 'default';
+      const list = groups.get(key) ?? [];
+      list.push(vIdx);
+      groups.set(key, list);
+    });
+
+    const nextClusters: StoreRecord[][] = clusters.map(() => []);
+    const nextConfigs = vehicleConfigs.map((c) => ({ ...c }));
+
+    groups.forEach((memberIndices) => {
+      const groupStores = memberIndices.flatMap((i) => clusters[i] ?? []);
+      if (groupStores.length === 0) return;
+
+      if (memberIndices.length === 1) {
+        const idx = memberIndices[0];
+        nextClusters[idx] = groupStores;
+        nextConfigs[idx] = {
+          ...nextConfigs[idx],
+          maxBills: equalShareMode ? groupStores.length : DEFAULT_BILLS_PER_VEHICLE,
+        };
+        return;
+      }
+
+      if (equalShareMode) {
+        const equalCap = Math.ceil(groupStores.length / memberIndices.length);
+        const split = clusterStoresEqualShare(groupStores, depotToUse, memberIndices.length);
+        memberIndices.forEach((vIdx, pos) => {
+          nextClusters[vIdx] = split[pos] ?? [];
+          nextConfigs[vIdx] = { ...nextConfigs[vIdx], maxBills: equalCap };
+        });
+      } else {
+        const groupConfigs = memberIndices.map((vIdx) => ({
+          ...nextConfigs[vIdx],
+          maxBills: DEFAULT_BILLS_PER_VEHICLE,
+        }));
+        const { clusters: distributed } = clusterStores(groupStores, depotToUse, groupConfigs);
+        memberIndices.forEach((vIdx, pos) => {
+          nextClusters[vIdx] = distributed[pos] ?? [];
+          nextConfigs[vIdx] = { ...nextConfigs[vIdx], maxBills: DEFAULT_BILLS_PER_VEHICLE };
+        });
+      }
+    });
+
+    setVehicleConfigs(nextConfigs);
+    setClusters(nextClusters);
+    const allIdx = nextClusters.map((_, i) => i);
+    await refreshVehicles(allIdx, nextClusters, depotToUse, true, osrmSettings);
+    showToast(
+      equalShareMode
+        ? 'Equal Share applied within each locked vehicle group.'
+        : 'Recalculated round-trips within each locked vehicle group.'
+    );
+  };
+
+  // ── Recalculate All Round-Trips (restores Normal Planning within locked groups) ──
   const handleRecalculateAll = async () => {
-    if (!activeDepot || clusters.length === 0) return;
-    const allStores = clusters.flat();
-    if (allStores.length === 0) return;
-    const normalConfigs = vehicleConfigs.map((c) => ({
-      ...c,
-      maxBills: DEFAULT_BILLS_PER_VEHICLE,
-    }));
-    const { clusters: normalClusters } = clusterStores(allStores, activeDepot, normalConfigs);
-    setVehicleConfigs(normalConfigs);
-    setClusters(normalClusters);
-    const allIdx = normalClusters.map((_, i) => i);
-    await refreshVehicles(allIdx, normalClusters, activeDepot, true, osrmSettings);
-    showToast('Recalculated all round-trips (Normal Planning).');
+    await redistributeWithinLockedGroups(false);
   };
 
   // ── Ctrl+Click Multi-Store Selection Handlers ──
@@ -1205,20 +1259,7 @@ function PlannerApp() {
           setIsDrawingLasso((v) => !v);
         }}
         onRecalculateAll={handleRecalculateAll}
-        onEqualShareRedistribute={async () => {
-          const depotToUse = activeDepot ?? currentBranch;
-          if (!depotToUse || clusters.length === 0) return;
-          const allStores = clusters.flat();
-          if (allStores.length === 0) return;
-          const equalCap = Math.ceil(allStores.length / clusters.length);
-          const eqConfigs = vehicleConfigs.map((c) => ({ ...c, maxBills: equalCap }));
-          const eqClusters = clusterStoresEqualShare(allStores, depotToUse, clusters.length);
-          setVehicleConfigs(eqConfigs);
-          setClusters(eqClusters);
-          const idxs = eqClusters.map((_, i) => i);
-          await refreshVehicles(idxs, eqClusters, depotToUse, true, osrmSettings);
-          showToast(`Equal Share applied (~${equalCap} bills/vehicle, contiguous territories).`);
-        }}
+        onEqualShareRedistribute={() => redistributeWithinLockedGroups(true)}
         onAddVehicle={handleAddVehicle}
         flagEnabled={flagEnabled}
         onToggleFlagEnabled={setFlagEnabled}
