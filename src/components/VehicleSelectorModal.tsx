@@ -29,13 +29,13 @@ interface VehicleSelectorModalProps {
   onGeneratePlan: (payload: GeneratePlanPayload) => void;
 }
 
-function createInitialVehicles(count: number, allDseKeys: string[]): VehicleSelection[] {
+function createInitialVehicles(count: number): VehicleSelection[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `v_${i + 1}`,
     name: `V${i + 1}`,
     enabled: false,
     mode: 'dse',
-    selectedDses: [...allDseKeys],
+    selectedDses: [],
     selectedChannels: [],
     maxBills: DEFAULT_BILLS_PER_VEHICLE,
   }));
@@ -110,7 +110,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
 
   const [equalShare, setEqualShare] = useState<boolean>(false);
   const [vehicles, setVehicles] = useState<VehicleSelection[]>(() =>
-    createInitialVehicles(DEFAULT_VEHICLE_COUNT, allDseKeys)
+    createInitialVehicles(DEFAULT_VEHICLE_COUNT)
   );
   const [targetIndices, setTargetIndices] = useState<number[]>([]);
 
@@ -118,7 +118,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
     setVehicles((prev) =>
       prev.map((v) => ({
         ...v,
-        selectedDses: [...allDseKeys],
+        selectedDses: [],
         selectedChannels: [],
       }))
     );
@@ -226,7 +226,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
   const switchAssignMode = (mode: VehicleAssignMode) => {
     updateTargetedVehicles((v) => ({
       mode,
-      selectedDses: mode === 'dse' && v.selectedDses.length === 0 ? [...allDseKeys] : v.selectedDses,
+      selectedDses: v.selectedDses,
     }));
   };
 
@@ -286,7 +286,7 @@ export const VehicleSelectorModal: React.FC<VehicleSelectorModalProps> = ({
         name: `V${newIdx + 1}`,
         enabled: true,
         mode: 'dse',
-        selectedDses: [...allDseKeys],
+        selectedDses: [],
         selectedChannels: [],
         maxBills: DEFAULT_BILLS_PER_VEHICLE,
       },
